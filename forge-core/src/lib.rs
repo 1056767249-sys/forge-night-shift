@@ -1,9 +1,27 @@
-//! Forge Night Shift's rules: the whole game without a screen.
-//!
-//! The front-end draws what these types hold and feeds them the player's
-//! buttons; nothing here knows about windows, pixels or sound, so every rule
-//! can be tested on any machine.
+//! Every rule of Forge Night Shift, with nothing to draw on: the simulation,
+//! weapons, heat, waves, upgrades, shop, unlocks, saves and texts. A test in
+//! this crate needs no display, no network and no other crate.
 
+pub mod content;
+pub mod game;
+pub mod heat;
+pub mod meta;
 pub mod rng;
+pub mod save;
+pub mod shop;
+pub mod sim;
+pub mod text;
+pub mod waves;
 
+pub use content::{
+    Build, Character, EnemyKind, Rarity, Stat, UnlockId, WeaponId, WeaponInst, ARENA_H, ARENA_W,
+    DT, LAST_WAVE, MAX_WEAPONS,
+};
+pub use game::{Game, Intent, Phase, Results, StatChoice, TitleItem};
+pub use heat::Heat;
+pub use meta::Meta;
 pub use rng::Rng;
+pub use save::{RunSave, SaveData};
+pub use shop::{BuyError, BuyOutcome, Offer, OfferKind, ShopState};
+pub use sim::{Carry, Enemy, Event, Run, RunState, WaveInput};
+pub use text::{tr, Key, Lang};
