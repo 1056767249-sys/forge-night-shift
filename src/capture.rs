@@ -216,7 +216,11 @@ pub fn cover(game: &Game, fx: &Fx, sw: f32, sh: f32, dpi: f32) {
     gfx::rrect_lines(x - 14.0, y - 14.0, w + 28.0, h + 28.0, 22.0, 6.0, rgb(HOT));
     gfx::end();
 
+    // The arena is larger than the frame, so the frame is cut to its rectangle.
+    let (clip_x, clip_y, clip_w, clip_h) = inner.window_rect();
+    unsafe { ffi::BeginScissorMode(clip_x as i32, clip_y as i32, clip_w as i32, clip_h as i32) };
     draw::game_frame(game, fx, inner);
+    unsafe { ffi::EndScissorMode() };
 
     gfx::begin(outer);
     let lang = game.lang;
