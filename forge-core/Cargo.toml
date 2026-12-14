@@ -1,0 +1,13 @@
+[package]
+name = "forge-core"
+description = "Forge Night Shift's rules: the whole game without a screen."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "forge_core"
+path = "src/lib.rs"
+
+[dependencies]

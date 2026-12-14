@@ -1,0 +1,16 @@
+# Assets
+
+The game ships no third-party art, audio or fonts.
+
+- **Art:** every shape on screen is drawn by the game's own code.
+- **Sound:** every effect is synthesized by the game's own code when it starts.
+- **Text:** on Gizlet OS the game draws with the Runtime's shared font, Gizlet
+  Sans. On a desktop it uses a system font named by `FORGE_FONT`, and falls
+  back to English when it finds no font with Chinese glyphs.
+
+## Copied code
+
+`scripts/package.sh`, `scripts/pack.py`, `scripts/zig-cc` and `build.rs` are
+adapted from [gizlet/overeaten](https://github.com/gizlet/overeaten), MIT,
+Copyright (c) 2026 gizlet. Its notice is kept in
+`licenses/overeaten-MIT.txt`.

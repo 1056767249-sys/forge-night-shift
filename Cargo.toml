@@ -1,0 +1,30 @@
+[package]
+name = "forge-night-shift"
+description = "Forge Night Shift · 熔炉夜班: an arena survivor for Gizlet OS handhelds."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.88"
+publish = false
+
+[[bin]]
+name = "forge-night-shift"
+path = "src/main.rs"
+
+[features]
+# Gizlet OS: link Gizlet runtime 1's libraylib.so (DRM, OpenGL ES 2) instead
+# of letting raylib-sys build a desktop raylib, and read the handheld's own
+# buttons from evdev. See build.rs.
+gizlet-os = ["raylib-sys/nobuild", "gizlet-device-input/evdev"]
+
+[dependencies]
+forge-core = { path = "forge-core" }
+raylib-sys = "6.0"
+gizlet-device-input = { git = "https://github.com/gizlet/device-input", tag = "v2.0.0", features = ["raylib"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = "thin"
+strip = true
