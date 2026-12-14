@@ -25,7 +25,8 @@ jobs:
     env:
       # The pictures show the language the game starts in on a handheld.
       GIZLET_LANG: zh
-      FORGE_FONT: /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
+      # WenQuanYi Micro Hei: a sans face that draws both Chinese and Latin.
+      FORGE_FONT: /usr/share/fonts/truetype/wqy/wqy-microhei.ttc
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -36,7 +37,8 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends \
             build-essential cmake libclang-dev libgl1-mesa-dev libgl1-mesa-dri \
             libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
-            xvfb fonts-droid-fallback
+            xvfb fonts-wqy-microhei
+          test -f "$FORGE_FONT"
       - name: Build the desktop binary
         run: cargo build --locked --release
       - name: Capture the scenes

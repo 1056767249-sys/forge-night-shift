@@ -73,13 +73,16 @@ fn world(game: &Game, fx: &Fx, view: View) {
     let half_h = view.ch / 2.0 / WORLD;
     let (px, py) = (run.player.x, run.player.y);
     let camera = Camera2D {
-        offset: gfx::v(view.cw / 2.0 + shake.0, view.ch / 2.0 + shake.1),
+        offset: gfx::v(
+            view.ox + (view.cw / 2.0 + shake.0) * view.zoom,
+            view.oy + (view.ch / 2.0 + shake.1) * view.zoom,
+        ),
         target: gfx::v(
             px.clamp(half_w, (ARENA_W - half_w).max(half_w)),
             py.clamp(half_h, (ARENA_H - half_h).max(half_h)),
         ),
         rotation: 0.0,
-        zoom: WORLD,
+        zoom: WORLD * view.zoom,
     };
     unsafe { ffi::BeginMode2D(camera) };
     floor(fx.time);

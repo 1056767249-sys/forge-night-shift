@@ -79,7 +79,7 @@ the player's own mapping and the system's A/B setting apply everywhere.
 | `GIZLET_SAVE_DIR` | Where the save file is kept (`./save` otherwise). |
 | `GIZLET_LANG` | `en` for English; Simplified Chinese otherwise. |
 | `GIZLET_FONT_DIR` | The Runtime's shared fonts (Gizlet Sans). |
-| `FORGE_FONT` | A TTF or OTF file to draw text with when there is no Gizlet Sans. Without any CJK font the game falls back to English. |
+| `FORGE_FONT` | A TTF, OTF or TTC file to draw text with when there is no Gizlet Sans. Without a font that draws both English and Chinese the game falls back to English. |
 
 ## Credits and licence
 

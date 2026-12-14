@@ -8,7 +8,7 @@ The game ships no third-party art, audio or fonts.
 - **Sound:** every effect is synthesized by the game's own code when it starts.
 - **Text:** on Gizlet OS the game draws with the Runtime's shared font, Gizlet
   Sans. On a desktop it uses a system font named by `FORGE_FONT`, and falls
-  back to English when it finds no font with Chinese glyphs.
+  back to English when it finds no font that draws both English and Chinese.
 
 ## Copied code
 

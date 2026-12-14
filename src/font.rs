@@ -1,9 +1,9 @@
 //! Finding the font the game draws with.
 //!
 //! On Gizlet OS the Runtime's shared font directory is named by
-//! `GIZLET_FONT_DIR`. On a desktop `FORGE_FONT` names a TTF or OTF file;
-//! otherwise a few well-known system fonts are tried. A collection (`.ttc`)
-//! is skipped: raylib reads a single font face from one file.
+//! `GIZLET_FONT_DIR`. On a desktop `FORGE_FONT` names a TTF, OTF or TTC file
+//! (a collection's first face is drawn); otherwise a few well-known system
+//! fonts are tried.
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +17,7 @@ const SYSTEM_FONTS: &[&str] = &[
     r"C:\Windows\Fonts\simhei.ttf",
     r"C:\Windows\Fonts\msyh.ttf",
     r"C:\Windows\Fonts\Deng.ttf",
-    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansSC-Regular.otf",
     "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
     "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",

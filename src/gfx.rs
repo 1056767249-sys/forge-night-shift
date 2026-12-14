@@ -10,7 +10,7 @@
 use raylib_sys::{self as ffi, Camera2D, Color, Font, Rectangle, Vector2};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
-use std::ffi::CString;
+use std::ffi::{c_int, CString};
 use std::sync::OnceLock;
 
 pub const W: f32 = 640.0;
@@ -122,6 +122,31 @@ pub fn set_font(data: Vec<u8>, extension: &'static str) {
 
 pub fn has_font() -> bool {
     FONT_DATA.get().is_some_and(|font| font.is_some())
+}
+
+/// Whether a font file holds a glyph for every printable ASCII character and
+/// every one of `chars`. Reads the file itself, so it needs no window.
+pub fn font_has(data: &[u8], chars: &[char]) -> bool {
+    let mut cps: Vec<i32> = (32..127).collect();
+    cps.extend(chars.iter().map(|&ch| ch as i32));
+    let mut count: c_int = 0;
+    unsafe {
+        let glyphs = ffi::LoadFontData(
+            data.as_ptr(),
+            data.len() as c_int,
+            16,
+            cps.as_ptr(),
+            cps.len() as c_int,
+            ffi::FontType::FONT_DEFAULT as c_int,
+            &mut count,
+        );
+        if glyphs.is_null() {
+            return false;
+        }
+        let found: Vec<i32> = (0..count.max(0) as usize).map(|i| (*glyphs.add(i)).value).collect();
+        ffi::UnloadFontData(glyphs, count);
+        cps.iter().all(|cp| found.contains(cp))
+    }
 }
 
 /// The drawing area in window pixels and the window pixels per point.
