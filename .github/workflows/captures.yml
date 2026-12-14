@@ -25,8 +25,10 @@ jobs:
     env:
       # The pictures show the language the game starts in on a handheld.
       GIZLET_LANG: zh
-      # WenQuanYi Micro Hei: a sans face that draws both Chinese and Latin.
-      FORGE_FONT: /usr/share/fonts/truetype/wqy/wqy-microhei.ttc
+      # WenQuanYi Micro Hei draws both Chinese and Latin. It ships as a
+      # collection and raylib reads a single face from a file, so the job
+      # unpacks the collection's first face below.
+      FORGE_FONT: /tmp/forge-font.ttf
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -37,7 +39,10 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends \
             build-essential cmake libclang-dev libgl1-mesa-dev libgl1-mesa-dri \
             libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
-            xvfb fonts-wqy-microhei
+            xvfb fonts-wqy-microhei python3-fonttools
+      - name: Unpack the font face the pictures are drawn with
+        run: |
+          python3 -c 'from fontTools.ttLib import TTFont; TTFont("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", fontNumber=0).save("/tmp/forge-font.ttf")'
           test -f "$FORGE_FONT"
       - name: Build the desktop binary
         run: cargo build --locked --release

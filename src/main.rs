@@ -4,7 +4,7 @@
 //! - `GIZLET_SAVE_DIR`: where progress is kept (`./save` otherwise).
 //! - `GIZLET_LANG`: `en` for English; Simplified Chinese otherwise.
 //! - `GIZLET_FONT_DIR`: the Runtime's shared fonts (Gizlet Sans).
-//! - `FORGE_FONT`: a TTF, OTF or TTC file to draw text with when there is no
+//! - `FORGE_FONT`: a TTF or OTF file to draw text with when there is no
 //!   Gizlet Sans. Without a font that draws both English and Chinese the game
 //!   falls back to English and raylib's own font.
 //!
@@ -69,7 +69,7 @@ fn main() {
     }
 
     // A font that cannot draw both languages would leave numbers invisible.
-    let font = font::find().filter(|font| gfx::font_has(&font.data, &['熔', '炉']));
+    let font = font::find(|data| gfx::font_has(data, &['熔', '炉']));
     if let Some(font) = font {
         gfx::set_font(font.data, font.extension);
     }
