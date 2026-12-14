@@ -3,6 +3,8 @@
 The game ships no third-party art, audio or fonts.
 
 - **Art:** every shape on screen is drawn by the game's own code.
+- **Store pictures:** the icon, the cover and the screenshots in `store/` are
+  rendered by the game's own capture mode, not painted or photographed.
 - **Sound:** every effect is synthesized by the game's own code when it starts.
 - **Text:** on Gizlet OS the game draws with the Runtime's shared font, Gizlet
   Sans. On a desktop it uses a system font named by `FORGE_FONT`, and falls

@@ -22,8 +22,6 @@ const INK: u32 = 0x1A0E08;
 const FLAME: u32 = 0xFF8A3C;
 const HOT: u32 = 0xE0662A;
 const GOLD: u32 = 0xFFD166;
-const DIM: u32 = 0xA79B90;
-const TEXT: u32 = 0xF2E9E1;
 
 /// The window size each scene is drawn at.
 pub fn scene_size(scene: &str) -> (i32, i32) {
@@ -223,14 +221,19 @@ pub fn cover(game: &Game, fx: &Fx, sw: f32, sh: f32, dpi: f32) {
     gfx::begin(outer);
     let lang = game.lang;
     let other = if lang == Lang::En { Lang::Zh } else { Lang::En };
-    gfx::text_outlined(tr(lang, Key::GameTitle), 80.0, 300.0, 64.0, rgb(FLAME), rgb(INK), 4.0, Align::Left);
-    gfx::text(tr(other, Key::GameTitle), 82.0, 384.0, 36.0, rgb(GOLD), Align::Left);
-    gfx::text_wrapped(tr(lang, Key::GameTagline), 82.0, 470.0, 540.0, 30.0, 40.0, rgb(TEXT), Align::Left);
-    gfx::ring(160.0, 700.0, 52.0, 66.0, -90.0, 270.0, rgb(0x3A2A22));
-    gfx::ring(160.0, 700.0, 52.0, 66.0, -90.0, 70.0, rgb(FLAME));
-    gfx::circle(160.0, 700.0, 30.0, rgb(0x596069));
-    gfx::circle(160.0, 700.0, 13.0, rgb(FLAME));
-    gfx::text(tr(lang, Key::HintVent), 250.0, 684.0, 30.0, rgb(DIM), Align::Left);
+    // The Store wants the app's name in large type and no other text.
+    let title = tr(lang, Key::GameTitle);
+    let mut size = 76.0;
+    while size > 40.0 && gfx::measure(title, size) > 560.0 {
+        size -= 2.0;
+    }
+    gfx::text_outlined(title, 80.0, 320.0, size, rgb(FLAME), rgb(INK), 5.0, Align::Left);
+    gfx::text(tr(other, Key::GameTitle), 84.0, 320.0 + size + 22.0, 36.0, rgb(GOLD), Align::Left);
+    let gauge_y = 320.0 + size + 22.0 + 36.0 + 150.0;
+    gfx::ring(160.0, gauge_y, 52.0, 66.0, -90.0, 270.0, rgb(0x3A2A22));
+    gfx::ring(160.0, gauge_y, 52.0, 66.0, -90.0, 70.0, rgb(FLAME));
+    gfx::circle(160.0, gauge_y, 30.0, rgb(0x596069));
+    gfx::circle(160.0, gauge_y, 13.0, rgb(FLAME));
     gfx::end();
 }
 

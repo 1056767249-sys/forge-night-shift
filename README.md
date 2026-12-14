@@ -53,6 +53,12 @@ The device build and the desktop build both need libclang (raylib-sys runs
 bindgen). On a host without it, `cd forge-core && cargo test --locked` still
 tests the whole rule set.
 
+The Store's icon, cover and screenshots are rendered by the game itself:
+`forge-night-shift --capture <dir> --scene <name>` plays to a scene and writes
+`<dir>/<name>.png` (`icon`, `cover`, `title`, `wave`, `heat`, `boss`, `shop`,
+`levelup`, `unlocks`). `.github/workflows/captures.yml` runs them on a virtual
+display and uploads the pictures for review.
+
 ## Controls
 
 Read through [gizlet/device-input](https://github.com/gizlet/device-input), so
@@ -62,8 +68,9 @@ the player's own mapping and the system's A/B setting apply everywhere.
 |---|---|---|---|
 | D-pad, left stick | Arrows, W A S D | Move | Move the selection |
 | A | Space, Enter, K | Vent heat | Confirm |
-| B | Backspace, J | Pause | Back |
-| Start | O, P | Pause | Pause |
+| B | Backspace, J | Resume, when paused | Back |
+| Start | O, P | Pause | — |
+| Select and Start, held 1.5 s | — | Quit | Quit |
 
 ## Environment
 

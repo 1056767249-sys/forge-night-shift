@@ -1,0 +1,65 @@
+name: Store captures
+
+# Renders the Store's icon, cover and screenshots with the game itself: a
+# desktop build under a virtual display draws each scene and exports it. The
+# pictures are uploaded as an artifact for review and are committed by hand.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'forge-core/**'
+      - '.github/workflows/captures.yml'
+
+permissions: {}
+
+jobs:
+  capture:
+    name: Capture Store art
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # The pictures show the language the game starts in on a handheld.
+      GIZLET_LANG: zh
+      FORGE_FONT: /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install build and display prerequisites
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            build-essential cmake libclang-dev libgl1-mesa-dev libgl1-mesa-dri \
+            libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
+            xvfb fonts-droid-fallback
+      - name: Build the desktop binary
+        run: cargo build --locked --release
+      - name: Capture the scenes
+        run: |
+          mkdir -p store/screenshots
+          for scene in wave heat boss shop levelup unlocks title; do
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+              ./target/release/forge-night-shift --capture store/screenshots --scene "$scene"
+          done
+          for scene in icon cover; do
+            xvfb-run -a -s "-screen 0 1920x1080x24" \
+              ./target/release/forge-night-shift --capture store --scene "$scene"
+          done
+          ls -l store/icon.png store/cover.png store/screenshots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: store-art
+          path: |
+            store/icon.png
+            store/cover.png
+            store/screenshots/*.png
+          if-no-files-found: error
+      - name: Check the project against the Gizlet conventions
+        run: |
+          git clone --depth 1 --quiet https://github.com/gizlet/skill.git /tmp/gizlet-skill
+          python3 /tmp/gizlet-skill/skills/gizlet-dev/scripts/check-project.py .

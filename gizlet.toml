@@ -1,5 +1,6 @@
 id = "io.gizlet.forge-night-shift"
 version = "0.1.0"
+kind = "app"
 name = "Forge Night Shift"
 category = "game"
 subcategories = ["action", "arcade", "shooter"]
@@ -7,12 +8,52 @@ description = "Survive twenty waves of slag in a foundry where your weapons fire
 color = "#E0662A"
 license = "MIT"
 runtime = 1
+icon = "store/icon.png"
+cover = "store/cover.png"
+screenshots = [
+    "store/screenshots/wave.png",
+    "store/screenshots/heat.png",
+    "store/screenshots/boss.png",
+    "store/screenshots/shop.png",
+    "store/screenshots/levelup.png",
+    "store/screenshots/unlocks.png",
+    "store/screenshots/title.png",
+]
 
 [names]
 zh-CN = "熔炉夜班"
 
 [descriptions]
 zh-CN = "在铸造厂里撑过二十波熔渣怪：武器自动开火，你要盯着过热槽，在最合适的时机排热清场。"
+
+[about]
+en = "store/about.en.md"
+zh-CN = "store/about.zh-CN.md"
+
+[[controls]]
+button = "dpad"
+action = "Move and choose"
+actions = { zh-CN = "移动与选择" }
+
+[[controls]]
+button = "a"
+action = "Vent heat, confirm"
+actions = { zh-CN = "排热、确认" }
+
+[[controls]]
+button = "b"
+action = "Back, resume"
+actions = { zh-CN = "返回、继续" }
+
+[[controls]]
+button = "start"
+action = "Pause"
+actions = { zh-CN = "暂停" }
+
+[[controls]]
+button = "select"
+action = "Quit: hold with Start"
+actions = { zh-CN = "退出：与 Start 一起按住" }
 
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
