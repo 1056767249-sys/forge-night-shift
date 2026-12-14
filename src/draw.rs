@@ -1,0 +1,711 @@
+//! Everything on screen: the foundry floor, the robot, the slag, the HUD and
+//! every menu. The rules decide what is true; this file only draws it.
+
+use crate::fx::{enemy_colors, Fx};
+use crate::gfx::{self, rgb, Align, View, H, W};
+use forge_core::content::{
+    Rarity, WeaponId, ARENA_H, ARENA_W, CHARACTERS, LAST_WAVE, MAX_WEAPONS, MAX_WEAPON_LEVEL,
+    PLAYER_RADIUS, UNLOCKS,
+};
+use forge_core::game::{Game, Phase, TitleItem};
+use forge_core::heat::{HEAT_MAX, VENT_MIN};
+use forge_core::shop::{repair_cost, BuyOutcome, OfferKind};
+use forge_core::sim::{Enemy, Run};
+use forge_core::text::{tr, Key, Lang};
+use raylib_sys::{self as ffi, Camera2D, Color};
+use std::f32::consts::TAU;
+
+const PANEL: u32 = 0x241D19;
+const PANEL_HI: u32 = 0x332A24;
+const LINE: u32 = 0x4A3D34;
+const TEXT: u32 = 0xF2E9E1;
+const DIM: u32 = 0xA79B90;
+const HOT: u32 = 0xE0662A;
+const FLAME: u32 = 0xFF8A3C;
+const GOLD: u32 = 0xFFD166;
+const RED: u32 = 0xE5484D;
+const STEAM: u32 = 0xBFE6FF;
+const INK: u32 = 0x1A0E08;
+
+/// Canvas pixels per world unit: the panel shows about 890 × 670 units of floor.
+const WORLD: f32 = 0.72;
+
+/// Draws whatever phase the game is in, in canvas pixels.
+pub fn frame(game: &Game, fx: &Fx, view: View) {
+    gfx::begin(view);
+    match game.phase {
+        Phase::Wave => {
+            world(game, fx, view);
+            gfx::canvas(view);
+            hud(game, fx);
+            if game.paused {
+                pause_menu(game);
+            }
+        }
+        Phase::Title => title(game, fx),
+        Phase::Character => character(game, fx),
+        Phase::LevelUp => level_up(game, fx),
+        Phase::Shop => shop(game, fx),
+        Phase::Results => results(game, fx),
+        Phase::Unlocks => unlocks(game, fx),
+    }
+    gfx::end();
+}
+
+/// The wave as it looks in `view`: the floor and everything on it, then the HUD.
+pub fn game_frame(game: &Game, fx: &Fx, view: View) {
+    gfx::begin(view);
+    world(game, fx, view);
+    gfx::canvas(view);
+    hud(game, fx);
+    gfx::end();
+}
+
+// ---- The wave ----------------------------------------------------------
+
+fn world(game: &Game, fx: &Fx, view: View) {
+    let Some(run) = game.run.as_ref() else {
+        backdrop(fx.time, view.cw, view.ch);
+        return;
+    };
+    let shake = fx.offset();
+    let half_w = view.cw / 2.0 / WORLD;
+    let half_h = view.ch / 2.0 / WORLD;
+    let (px, py) = (run.player.x, run.player.y);
+    let camera = Camera2D {
+        offset: gfx::v(view.cw / 2.0 + shake.0, view.ch / 2.0 + shake.1),
+        target: gfx::v(
+            px.clamp(half_w, (ARENA_W - half_w).max(half_w)),
+            py.clamp(half_h, (ARENA_H - half_h).max(half_h)),
+        ),
+        rotation: 0.0,
+        zoom: WORLD,
+    };
+    unsafe { ffi::BeginMode2D(camera) };
+    floor(fx.time);
+    for pickup in &run.pickups {
+        gfx::poly(pickup.x, pickup.y, 4, 5.5, 45.0, rgb(GOLD));
+    }
+    for enemy in &run.enemies {
+        enemy_shape(enemy, fx.time);
+    }
+    player_shape(run, fx.time);
+    saws(run);
+    for bullet in &run.bullets {
+        let speed = bullet.vx.hypot(bullet.vy).max(1.0);
+        let color = if bullet.crit { rgb(0xFFFFFF) } else { rgb(GOLD) };
+        gfx::line(
+            bullet.x - bullet.vx / speed * 16.0,
+            bullet.y - bullet.vy / speed * 16.0,
+            bullet.x,
+            bullet.y,
+            bullet.radius * 1.5,
+            gfx::fade(color, 0.55),
+        );
+        gfx::circle(bullet.x, bullet.y, bullet.radius * 0.8, color);
+    }
+    for bullet in &run.enemy_bullets {
+        gfx::circle(bullet.x, bullet.y, bullet.radius + 2.5, rgb(0x4A0F1E));
+        gfx::circle(bullet.x, bullet.y, bullet.radius, rgb(0xFF5C7A));
+    }
+    fx.draw();
+    unsafe { ffi::EndMode2D() };
+}
+
+fn floor(time: f32) {
+    gfx::rect(0.0, 0.0, ARENA_W, ARENA_H, rgb(0x1B1613));
+    for n in 0..=20 {
+        let x = n as f32 * 80.0;
+        gfx::line(x, 0.0, x, ARENA_H, 1.0, rgb(0x261F1B));
+    }
+    for n in 0..=15 {
+        let y = n as f32 * 80.0;
+        gfx::line(0.0, y, ARENA_W, y, 1.0, rgb(0x261F1B));
+    }
+    let (cx, cy) = (ARENA_W / 2.0, ARENA_H / 2.0);
+    let pulse = 0.5 + 0.5 * (time * 1.6).sin();
+    gfx::additive(|| {
+        gfx::glow(cx, cy, 260.0, gfx::fade(rgb(0xFF6A2A), 0.07 + 0.04 * pulse));
+    });
+    gfx::ring(cx, cy, 150.0, 156.0, 0.0, 360.0, rgb(0x3A2A22));
+    gfx::ring(cx, cy, 96.0, 100.0, 0.0, 360.0, rgb(0x3A2A22));
+    for corner in [(0.0, 0.0), (ARENA_W, 0.0), (0.0, ARENA_H), (ARENA_W, ARENA_H)] {
+        gfx::additive(|| {
+            gfx::glow(corner.0, corner.1, 180.0, gfx::fade(rgb(0xE0662A), 0.10));
+        });
+    }
+    gfx::rrect_lines(-8.0, -8.0, ARENA_W + 16.0, ARENA_H + 16.0, 6.0, 10.0, rgb(0x5A2E1E));
+}
+
+fn enemy_shape(enemy: &Enemy, time: f32) {
+    let (body, hot) = enemy_colors(enemy.kind);
+    let body = if enemy.flash > 0.0 { rgb(0xFFFFFF) } else { body };
+    let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
+    match enemy.kind {
+        forge_core::EnemyKind::Slag => {
+            gfx::circle(x, y, r, body);
+            gfx::circle(x - r * 0.25, y - r * 0.25, r * 0.45, gfx::fade(hot, 0.55));
+        }
+        forge_core::EnemyKind::Cinder => {
+            gfx::poly(x, y, 3, r * 1.3, time * 220.0 + enemy.id as f32 * 40.0, body);
+            gfx::circle(x, y, r * 0.45, hot);
+        }
+        forge_core::EnemyKind::Spark => {
+            gfx::additive(|| gfx::glow(x, y, r * 2.6, gfx::fade(hot, 0.35)));
+            gfx::circle(x, y, r, hot);
+        }
+        forge_core::EnemyKind::Brute => {
+            gfx::poly(x, y, 6, r * 1.14, 0.0, rgb(0x3B1515));
+            gfx::circle(x, y, r * 0.84, body);
+            gfx::circle(x, y, r * 0.4, hot);
+        }
+        forge_core::EnemyKind::Molten => {
+            let pulse = 0.5 + 0.5 * (time * 5.0 + enemy.id as f32).sin();
+            gfx::additive(|| gfx::glow(x, y, r * 2.2, gfx::fade(hot, 0.22)));
+            gfx::circle(x, y, r, body);
+            gfx::circle(x, y, r * (0.45 + 0.15 * pulse), hot);
+        }
+        forge_core::EnemyKind::Shield => {
+            gfx::circle(x, y, r, body);
+            gfx::circle_lines(x, y, r, 3.5, hot);
+        }
+        forge_core::EnemyKind::Splitter => {
+            gfx::circle(x, y, r, body);
+            gfx::line(x, y - r, x, y + r, 2.5, rgb(0x2A1A3F));
+            gfx::circle(x - r * 0.42, y, r * 0.24, hot);
+            gfx::circle(x + r * 0.42, y, r * 0.24, hot);
+        }
+        forge_core::EnemyKind::Ember => {
+            gfx::circle(x, y, r, body);
+            gfx::circle(x, y, r * 0.4, hot);
+            let wave = 0.35 + 0.25 * (time * 4.0 + enemy.id as f32).sin();
+            gfx::ring(x, y, r + 4.0, r + 7.0, 0.0, 360.0, gfx::fade(hot, wave));
+        }
+        forge_core::EnemyKind::Boss => boss_shape(enemy, time),
+    }
+}
+
+fn boss_shape(enemy: &Enemy, time: f32) {
+    let (body, hot) = enemy_colors(enemy.kind);
+    let pulse = 0.5 + 0.5 * (time * (2.0 + enemy.phase as f32 * 1.5)).sin();
+    let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
+    gfx::additive(|| gfx::glow(x, y, r * 2.6, gfx::fade(hot, 0.22 + 0.2 * pulse)));
+    gfx::poly(x, y, 8, r * 1.1, time * 12.0, rgb(0x241111));
+    gfx::circle(x, y, r, body);
+    for n in 0..6 {
+        let angle = n as f32 * TAU / 6.0 + time * 0.4;
+        let (dx, dy) = (angle.cos(), angle.sin());
+        gfx::line(
+            x + dx * r * 0.3,
+            y + dy * r * 0.3,
+            x + dx * r * 0.95,
+            y + dy * r * 0.95,
+            3.5,
+            gfx::fade(hot, 0.75),
+        );
+    }
+    gfx::ring(x, y, r * 0.55, r * 0.78, 0.0, 360.0, gfx::fade(hot, 0.55 + 0.45 * pulse));
+    gfx::circle(x, y, r * (0.26 + 0.08 * pulse), hot);
+    if enemy.flash > 0.0 {
+        gfx::circle(x, y, r, gfx::fade(rgb(0xFFFFFF), 0.55));
+    }
+}
+
+fn player_shape(run: &Run, time: f32) {
+    let player = &run.player;
+    let (x, y) = (player.x, player.y);
+    let heat = player.heat.value / HEAT_MAX;
+    let core = if player.heat.is_jammed() {
+        rgb(RED)
+    } else if player.heat.is_overdriven() {
+        rgb(0xFFFFFF)
+    } else {
+        gfx::mix(rgb(0xFFB35C), rgb(0xFF4A2A), heat)
+    };
+    gfx::ellipse(x, y + PLAYER_RADIUS * 0.9, PLAYER_RADIUS * 1.1, PLAYER_RADIUS * 0.45, gfx::fade(rgb(0x000000), 0.35));
+    if player.heat.is_overdriven() {
+        let flicker = 0.35 + 0.15 * (time * 10.0).sin();
+        gfx::additive(|| gfx::glow(x, y, 36.0, gfx::fade(rgb(FLAME), flicker)));
+    }
+    gfx::circle(x, y, PLAYER_RADIUS, rgb(0x2B3036));
+    gfx::circle(x, y, PLAYER_RADIUS - 2.5, rgb(0x596069));
+    gfx::circle(x, y, 5.0 + 2.5 * heat, core);
+    gfx::additive(|| gfx::glow(x, y, 12.0 + 12.0 * heat, gfx::fade(core, 0.5)));
+    let (fx, fy) = player.facing;
+    gfx::circle(x + fx * 9.5, y + fy * 9.5, 3.0, rgb(STEAM));
+    if heat > 0.02 {
+        gfx::ring(x, y, PLAYER_RADIUS + 3.0, PLAYER_RADIUS + 5.5, -90.0, -90.0 + 360.0 * heat, core);
+    }
+}
+
+fn saws(run: &Run) {
+    if run.player.heat.is_jammed() {
+        return;
+    }
+    for weapon in run.player.weapons.iter().filter(|weapon| weapon.id == WeaponId::Saw) {
+        let count = weapon.id.count_at(weapon.level);
+        let reach = weapon.id.reach_at(weapon.level);
+        for n in 0..count {
+            let angle = run.orbit + TAU * n as f32 / count as f32;
+            let (x, y) = (run.player.x + angle.cos() * reach, run.player.y + angle.sin() * reach);
+            gfx::poly(x, y, 8, 15.0, run.orbit * 300.0, rgb(0xC9D3DD));
+            gfx::circle(x, y, 5.0, rgb(0x2B3036));
+        }
+    }
+}
+
+// ---- The HUD -----------------------------------------------------------
+
+fn hud(game: &Game, fx: &Fx) {
+    let Some(run) = game.run.as_ref() else {
+        return;
+    };
+    let lang = game.lang;
+    let player = &run.player;
+    if fx.hurt > 0.0 {
+        gfx::rect(0.0, 0.0, W, H, gfx::fade(rgb(RED), fx.hurt * 1.3));
+    }
+
+    // Health and scrap.
+    let hp = (player.hp / player.max_hp).clamp(0.0, 1.0);
+    gfx::rrect(10.0, 10.0, 174.0, 18.0, 5.0, rgb(0x0E0B0A));
+    gfx::rrect(12.0, 12.0, 170.0 * hp, 14.0, 4.0, rgb(RED));
+    let hp_text = format!("{} / {}", player.hp.ceil() as i32, player.max_hp.round() as i32);
+    gfx::text_outlined(&hp_text, 97.0, 12.0, 12.0, rgb(TEXT), rgb(INK), 1.5, Align::Center);
+    scrap(player.materials, 12.0, 34.0, 14.0);
+
+    // Wave and clock, or the boss's health.
+    let title = format!("{} {}/{}", tr(lang, Key::HudWave), run.wave, LAST_WAVE);
+    gfx::text_outlined(&title, W / 2.0, 8.0, 16.0, rgb(TEXT), rgb(INK), 2.0, Align::Center);
+    if let Some(boss) = run.boss() {
+        let fraction = (boss.hp / boss.max_hp).clamp(0.0, 1.0);
+        gfx::rrect(W / 2.0 - 133.0, 30.0, 266.0, 14.0, 5.0, rgb(0x0E0B0A));
+        gfx::rrect(W / 2.0 - 131.0, 32.0, 262.0 * fraction, 10.0, 3.0, rgb(0xFF5A2A));
+        gfx::text_outlined(tr(lang, Key::HudBoss), W / 2.0, 44.0, 11.0, rgb(TEXT), rgb(INK), 1.5, Align::Center);
+    } else {
+        let seconds = run.time_left.max(0.0).ceil() as i32;
+        let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+        gfx::text_outlined(&clock, W / 2.0, 28.0, 20.0, rgb(GOLD), rgb(INK), 2.0, Align::Center);
+    }
+
+    // Weapon slots.
+    let size = 30.0;
+    let gap = 4.0;
+    let x0 = W - 10.0 - MAX_WEAPONS as f32 * (size + gap) + gap;
+    for slot in 0..MAX_WEAPONS {
+        let x = x0 + slot as f32 * (size + gap);
+        gfx::rrect(x, 10.0, size, size, 5.0, rgb(PANEL));
+        gfx::rrect_lines(x, 10.0, size, size, 5.0, 1.5, rgb(LINE));
+        if let Some(weapon) = player.weapons.get(slot) {
+            weapon_icon(weapon.id, x + size / 2.0, 10.0 + size / 2.0 - 2.0, 0.9, rgb(TEXT));
+            for level in 0..MAX_WEAPON_LEVEL {
+                let lit = level < weapon.level;
+                gfx::rect(
+                    x + 4.0 + level as f32 * 4.6,
+                    10.0 + size - 5.0,
+                    3.4,
+                    3.0,
+                    if lit { rgb(GOLD) } else { rgb(0x3A2F28) },
+                );
+            }
+        }
+    }
+
+    heat_gauge(lang, run, fx.time);
+    if run.wave == 1 && run.elapsed < 14.0 {
+        gfx::text_outlined(tr(lang, Key::HintMove), 12.0, 452.0, 13.0, rgb(DIM), rgb(INK), 1.5, Align::Left);
+    }
+}
+
+fn heat_gauge(lang: Lang, run: &Run, time: f32) {
+    let heat = &run.player.heat;
+    let (x, y, w, h) = (170.0, 448.0, 300.0, 16.0);
+    let fraction = (heat.value / HEAT_MAX).clamp(0.0, 1.0);
+    let jammed = heat.is_jammed();
+    let fill = if jammed {
+        rgb(RED)
+    } else if heat.is_overdriven() {
+        rgb(0xFFFFFF)
+    } else {
+        gfx::mix(rgb(GOLD), rgb(0xFF4A2A), fraction)
+    };
+    gfx::rrect(x - 3.0, y - 3.0, w + 6.0, h + 6.0, 6.0, rgb(0x0E0B0A));
+    gfx::rrect(x, y, w * fraction, h, 4.0, fill);
+    if heat.is_overdriven() {
+        let glow = 0.25 + 0.15 * (time * 12.0).sin();
+        gfx::additive(|| gfx::rrect(x - 2.0, y - 2.0, w + 4.0, h + 4.0, 5.0, gfx::fade(rgb(FLAME), glow)));
+    }
+    let tick = x + w * VENT_MIN / HEAT_MAX;
+    gfx::rect(tick - 1.0, y - 5.0, 2.0, h + 10.0, rgb(TEXT));
+    gfx::text_outlined(tr(lang, Key::HudHeat), x - 8.0, y + 1.0, 13.0, rgb(DIM), rgb(INK), 1.5, Align::Right);
+
+    let (label, color, blink) = if jammed {
+        (tr(lang, Key::HudJammed), rgb(RED), true)
+    } else if heat.is_overdriven() {
+        (tr(lang, Key::HudOverdrive), rgb(GOLD), false)
+    } else if heat.can_vent() {
+        (tr(lang, Key::HintVent), rgb(STEAM), true)
+    } else if heat.vent_cd > 0.0 {
+        (tr(lang, Key::HudVentCooling), rgb(DIM), false)
+    } else {
+        (tr(lang, Key::HudVentCharging), rgb(DIM), false)
+    };
+    if !blink || (time * 4.0).sin() > -0.3 {
+        gfx::text_outlined(label, x + w / 2.0, y - 22.0, 14.0, color, rgb(INK), 1.5, Align::Center);
+    }
+}
+
+fn scrap(amount: i32, x: f32, y: f32, size: f32) {
+    gfx::poly(x + 5.0, y + size * 0.55, 4, size * 0.42, 45.0, rgb(GOLD));
+    gfx::text_outlined(&amount.to_string(), x + size + 2.0, y, size, rgb(TEXT), rgb(INK), 1.5, Align::Left);
+}
+
+fn weapon_icon(id: WeaponId, cx: f32, cy: f32, s: f32, color: Color) {
+    match id {
+        WeaponId::Hammer => {
+            gfx::line(cx - 6.0 * s, cy + 8.0 * s, cx + 1.0 * s, cy - 2.0 * s, 2.5 * s, color);
+            gfx::rect(cx - 3.0 * s, cy - 9.0 * s, 12.0 * s, 7.0 * s, color);
+        }
+        WeaponId::Rivet => {
+            gfx::rect(cx - 8.0 * s, cy - 4.0 * s, 10.0 * s, 6.0 * s, color);
+            gfx::rect(cx - 8.0 * s, cy + 1.0 * s, 4.0 * s, 6.0 * s, color);
+            gfx::line(cx + 2.0 * s, cy - 1.0 * s, cx + 9.0 * s, cy - 1.0 * s, 2.5 * s, color);
+        }
+        WeaponId::Torch => {
+            gfx::line(cx - 8.0 * s, cy + 6.0 * s, cx + 2.0 * s, cy - 3.0 * s, 3.0 * s, color);
+            gfx::circle(cx + 5.0 * s, cy - 5.5 * s, 3.5 * s, rgb(GOLD));
+        }
+        WeaponId::Flamer => {
+            gfx::rect(cx - 9.0 * s, cy - 3.0 * s, 7.0 * s, 6.0 * s, color);
+            gfx::tri((cx - 2.0 * s, cy - 3.0 * s), (cx - 2.0 * s, cy + 3.0 * s), (cx + 10.0 * s, cy - 8.0 * s), color);
+            gfx::tri(
+                (cx - 2.0 * s, cy + 3.0 * s),
+                (cx + 10.0 * s, cy + 8.0 * s),
+                (cx + 10.0 * s, cy - 8.0 * s),
+                gfx::fade(color, 0.55),
+            );
+        }
+        WeaponId::Rail => {
+            gfx::rect(cx - 9.0 * s, cy - 4.0 * s, 5.0 * s, 8.0 * s, color);
+            gfx::line(cx - 4.0 * s, cy - 2.5 * s, cx + 10.0 * s, cy - 2.5 * s, 2.0 * s, color);
+            gfx::line(cx - 4.0 * s, cy + 2.5 * s, cx + 10.0 * s, cy + 2.5 * s, 2.0 * s, color);
+        }
+        WeaponId::Saw => {
+            gfx::poly(cx, cy, 8, 9.0 * s, 22.5, color);
+            gfx::circle(cx, cy, 3.5 * s, rgb(PANEL));
+        }
+    }
+}
+
+// ---- Menus -------------------------------------------------------------
+
+/// The locker room behind every menu: a dark hall with embers drifting up.
+pub fn backdrop(time: f32, cw: f32, ch: f32) {
+    gfx::grad_v(0.0, 0.0, cw, ch, rgb(0x1C1411), rgb(0x0E0B0A));
+    gfx::additive(|| {
+        gfx::glow(cw / 2.0, ch + 80.0, cw * 0.55, gfx::fade(rgb(HOT), 0.22));
+        for i in 0..26u32 {
+            let seed = i as f32 * 0.618;
+            let speed = 12.0 + (i % 7) as f32 * 4.0;
+            let x = (seed * 1.37).fract() * cw + (time * 0.6 + seed).sin() * 12.0;
+            let y = ch + 20.0 - (time * speed + seed * 40.0) % (ch + 40.0);
+            let size = 5.0 + (i % 3) as f32 * 2.5;
+            gfx::glow(x, y, size, gfx::fade(rgb(0xFF7A2F), 0.5));
+        }
+    });
+}
+
+fn panel(x: f32, y: f32, w: f32, h: f32) {
+    gfx::rrect(x, y, w, h, 10.0, gfx::fade(rgb(PANEL), 0.94));
+    gfx::rrect_lines(x, y, w, h, 10.0, 2.0, rgb(LINE));
+}
+
+fn heading(lang: Lang, key: Key, y: f32) {
+    gfx::text_outlined(tr(lang, key), W / 2.0, y, 26.0, rgb(FLAME), rgb(INK), 2.5, Align::Center);
+}
+
+fn footer(lang: Lang) {
+    gfx::text(tr(lang, Key::HintMenu), W / 2.0, 452.0, 13.0, rgb(DIM), Align::Center);
+}
+
+fn title(game: &Game, fx: &Fx) {
+    backdrop(fx.time, W, H);
+    let lang = game.lang;
+    gfx::text_outlined(tr(lang, Key::GameTitle), W / 2.0, 62.0, 46.0, rgb(FLAME), rgb(INK), 3.0, Align::Center);
+    gfx::text(tr(lang, Key::GameTagline), W / 2.0, 122.0, 16.0, rgb(DIM), Align::Center);
+
+    let items = game.title_items();
+    for (index, item) in items.iter().enumerate() {
+        let y = 190.0 + index as f32 * 40.0;
+        let selected = index == game.cursor.min(items.len().saturating_sub(1));
+        if selected {
+            gfx::rrect(W / 2.0 - 150.0, y - 7.0, 300.0, 36.0, 8.0, rgb(HOT));
+        }
+        let label = match item {
+            TitleItem::Start => tr(lang, Key::MenuStart),
+            TitleItem::Continue => tr(lang, Key::MenuContinue),
+            TitleItem::Unlocks => tr(lang, Key::MenuUnlocks),
+        };
+        gfx::text(label, W / 2.0, y, 20.0, if selected { rgb(INK) } else { rgb(TEXT) }, Align::Center);
+    }
+
+    let line = format!(
+        "{} {}     {} {}",
+        tr(lang, Key::HudCores),
+        game.meta.cores,
+        tr(lang, Key::HudBest),
+        game.meta.best_wave
+    );
+    gfx::text(&line, W / 2.0, 414.0, 15.0, rgb(GOLD), Align::Center);
+    footer(lang);
+}
+
+fn character(game: &Game, fx: &Fx) {
+    backdrop(fx.time, W, H);
+    let lang = game.lang;
+    heading(lang, Key::PickCharacter, 26.0);
+    for (index, id) in CHARACTERS.iter().enumerate() {
+        let def = id.def();
+        let x = 40.0 + index as f32 * 300.0;
+        let (y, w, h) = (92.0, 260.0, 300.0);
+        let selected = index == game.cursor.min(CHARACTERS.len().saturating_sub(1));
+        let available = game.meta.character_available(*id);
+        panel(x, y, w, h);
+        if selected {
+            gfx::rrect_lines(x, y, w, h, 10.0, 3.0, rgb(FLAME));
+        }
+        gfx::text(tr(lang, def.name), x + w / 2.0, y + 16.0, 24.0, rgb(TEXT), Align::Center);
+        gfx::text_wrapped(tr(lang, def.desc), x + 18.0, y + 62.0, w - 36.0, 14.0, 19.0, rgb(DIM), Align::Left);
+        if available {
+            let weapon = def.weapons[0];
+            gfx::rrect(x + w / 2.0 - 22.0, y + 160.0, 44.0, 44.0, 8.0, rgb(PANEL_HI));
+            weapon_icon(weapon, x + w / 2.0, y + 180.0, 1.4, rgb(TEXT));
+            gfx::text(tr(lang, weapon.def().name), x + w / 2.0, y + 212.0, 15.0, rgb(GOLD), Align::Center);
+            let stats = format!("HP {}   x{:.2}", def.hp as i32, def.cooling);
+            gfx::text(&stats, x + w / 2.0, y + 240.0, 13.0, rgb(DIM), Align::Center);
+        } else {
+            gfx::rect(x + 2.0, y + 2.0, w - 4.0, h - 4.0, gfx::fade(rgb(0x0E0B0A), 0.72));
+            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 120.0, 22.0, rgb(DIM), Align::Center);
+            let unlock = def.unlock.map_or(0, |unlock| unlock.def().cost);
+            let line = format!("{} {}", tr(lang, Key::HudCores), unlock);
+            gfx::text(&line, x + w / 2.0, y + 156.0, 16.0, rgb(GOLD), Align::Center);
+        }
+    }
+    footer(lang);
+}
+
+fn rarity_color(rarity: Rarity) -> Color {
+    match rarity {
+        Rarity::Common => rgb(0x9AA0A6),
+        Rarity::Rare => rgb(0x4C9AFF),
+        Rarity::Epic => rgb(0xB56BFF),
+    }
+}
+
+fn level_up(game: &Game, fx: &Fx) {
+    backdrop(fx.time, W, H);
+    let lang = game.lang;
+    heading(lang, Key::LevelUpTitle, 40.0);
+    gfx::text(tr(lang, Key::LevelUpHint), W / 2.0, 82.0, 15.0, rgb(DIM), Align::Center);
+    for (index, choice) in game.choices.iter().enumerate() {
+        let (w, h) = (136.0, 236.0);
+        let x = 24.0 + index as f32 * 148.0;
+        let y = 118.0;
+        let selected = index == game.cursor.min(game.choices.len().saturating_sub(1));
+        let color = rarity_color(choice.rarity);
+        panel(x, y, w, h);
+        gfx::rrect(x + 10.0, y + 10.0, w - 20.0, 6.0, 3.0, color);
+        if selected {
+            gfx::rrect_lines(x, y, w, h, 10.0, 3.0, rgb(FLAME));
+        }
+        let def = choice.stat.def();
+        gfx::text_wrapped(tr(lang, def.name), x + 10.0, y + 30.0, w - 20.0, 18.0, 22.0, rgb(TEXT), Align::Center);
+        gfx::text(tr(lang, choice.rarity.name()), x + w / 2.0, y + 84.0, 14.0, color, Align::Center);
+        gfx::text_wrapped(tr(lang, def.desc), x + 12.0, y + 116.0, w - 24.0, 13.0, 18.0, rgb(DIM), Align::Center);
+        let levels = format!("+{}", choice.rarity.levels());
+        gfx::text(&levels, x + w / 2.0, y + h - 40.0, 26.0, color, Align::Center);
+        if let Some(carry) = game.carry.as_ref() {
+            let owned = format!("{} {}", tr(lang, Key::ShopLevel), carry.build.level(choice.stat));
+            gfx::text(&owned, x + w / 2.0, y + h - 20.0, 12.0, rgb(DIM), Align::Center);
+        }
+    }
+    footer(lang);
+}
+
+fn shop(game: &Game, fx: &Fx) {
+    backdrop(fx.time, W, H);
+    let lang = game.lang;
+    let (Some(shop), Some(carry)) = (game.shop.as_ref(), game.carry.as_ref()) else {
+        return;
+    };
+    heading(lang, Key::ShopTitle, 12.0);
+    let max_hp = carry.build.max_hp(game.character.def().hp);
+    let hp = format!("{} / {}", carry.hp.ceil() as i32, max_hp.round() as i32);
+    gfx::rrect(24.0, 50.0, 124.0, 16.0, 5.0, rgb(0x0E0B0A));
+    gfx::rrect(26.0, 52.0, 120.0 * (carry.hp / max_hp).clamp(0.0, 1.0), 12.0, 3.0, rgb(RED));
+    gfx::text_outlined(&hp, 86.0, 51.0, 12.0, rgb(TEXT), rgb(INK), 1.5, Align::Center);
+    scrap(carry.materials, 24.0, 70.0, 16.0);
+    weapon_slots(&carry.weapons, 384.0, 48.0);
+
+    let offers = shop.offers.len();
+    for (index, offer) in shop.offers.iter().enumerate() {
+        let (x, y, w, h) = (24.0, 96.0 + index as f32 * 50.0, 592.0, 44.0);
+        let selected = game.cursor == index;
+        row(x, y, w, h, selected);
+        let (name, sub, color) = match offer.kind {
+            OfferKind::Weapon(id, level) => {
+                let merges = shop.plan(index, &carry.weapons) == Ok(BuyOutcome::Merged);
+                let sub = if merges {
+                    tr(lang, Key::ShopMerged).to_string()
+                } else {
+                    format!("{} {}", tr(lang, Key::ShopLevel), level)
+                };
+                (tr(lang, id.def().name).to_string(), sub, rgb(TEXT))
+            }
+            OfferKind::Stat(stat, rarity) => {
+                let sub = format!("{}  +{}", tr(lang, rarity.name()), rarity.levels());
+                (tr(lang, stat.def().name).to_string(), sub, rarity_color(rarity))
+            }
+        };
+        let dimmed = offer.sold || offer.price > carry.materials;
+        let ink = if dimmed { gfx::fade(color, 0.45) } else { color };
+        match offer.kind {
+            OfferKind::Weapon(id, _) => weapon_icon(id, x + 26.0, y + h / 2.0, 1.0, ink),
+            OfferKind::Stat(..) => gfx::poly(x + 26.0, y + h / 2.0, 4, 8.0, 45.0, ink),
+        }
+        gfx::text(&name, x + 52.0, y + 6.0, 17.0, ink, Align::Left);
+        gfx::text(&sub, x + 52.0, y + 25.0, 12.0, if dimmed { gfx::fade(rgb(DIM), 0.6) } else { rgb(DIM) }, Align::Left);
+        if offer.sold {
+            gfx::text(tr(lang, Key::ShopSold), x + w - 16.0, y + 13.0, 15.0, rgb(DIM), Align::Right);
+        } else {
+            let price = offer.price.to_string();
+            let affordable = offer.price <= carry.materials;
+            let pcolor = if affordable { rgb(GOLD) } else { rgb(RED) };
+            gfx::text(&price, x + w - 16.0, y + 13.0, 17.0, pcolor, Align::Right);
+        }
+    }
+
+    let actions = [
+        (tr(lang, Key::ShopReroll).to_string(), shop.reroll_price(game.next_wave), false),
+        (
+            if shop.repaired { tr(lang, Key::ShopRepairDone).to_string() } else { tr(lang, Key::ShopRepair).to_string() },
+            repair_cost(game.next_wave),
+            shop.repaired || carry.hp >= max_hp,
+        ),
+        (tr(lang, Key::ShopNextWave).to_string(), 0, false),
+    ];
+    for (offset, (label, cost, done)) in actions.iter().enumerate() {
+        let index = offers + offset;
+        let (x, y, w, h) = (24.0, 96.0 + index as f32 * 50.0, 592.0, 44.0);
+        if y + h > 440.0 {
+            break;
+        }
+        row(x, y, w, h, game.cursor == index);
+        let ink = if *done { gfx::fade(rgb(TEXT), 0.45) } else { rgb(TEXT) };
+        gfx::text(label, x + 52.0, y + 12.0, 17.0, ink, Align::Left);
+        if *cost > 0 {
+            let affordable = *cost <= carry.materials && !*done;
+            gfx::text(&cost.to_string(), x + w - 16.0, y + 12.0, 17.0, if affordable { rgb(GOLD) } else { rgb(RED) }, Align::Right);
+        }
+    }
+    footer(lang);
+}
+
+fn row(x: f32, y: f32, w: f32, h: f32, selected: bool) {
+    gfx::rrect(x, y, w, h, 8.0, if selected { rgb(HOT) } else { gfx::fade(rgb(PANEL), 0.94) });
+    if selected {
+        gfx::rrect_lines(x, y, w, h, 8.0, 2.5, rgb(GOLD));
+    }
+}
+
+fn weapon_slots(weapons: &[forge_core::WeaponInst], x0: f32, y: f32) {
+    let size = 34.0;
+    let gap = 5.0;
+    for slot in 0..MAX_WEAPONS {
+        let x = x0 + slot as f32 * (size + gap);
+        gfx::rrect(x, y, size, size, 6.0, rgb(PANEL));
+        gfx::rrect_lines(x, y, size, size, 6.0, 1.5, rgb(LINE));
+        if let Some(weapon) = weapons.get(slot) {
+            weapon_icon(weapon.id, x + size / 2.0, y + size / 2.0 - 2.0, 1.0, rgb(TEXT));
+            for level in 0..MAX_WEAPON_LEVEL {
+                let lit = level < weapon.level;
+                gfx::rect(
+                    x + 4.0 + level as f32 * 5.2,
+                    y + size - 6.0,
+                    4.0,
+                    3.5,
+                    if lit { rgb(GOLD) } else { rgb(0x3A2F28) },
+                );
+            }
+        }
+    }
+}
+
+fn results(game: &Game, fx: &Fx) {
+    backdrop(fx.time, W, H);
+    let lang = game.lang;
+    let Some(results) = game.results else {
+        return;
+    };
+    panel(170.0, 70.0, 300.0, 320.0);
+    let (title, color) = if results.won {
+        (tr(lang, Key::ResultsVictory), rgb(GOLD))
+    } else {
+        (tr(lang, Key::ResultsDefeat), rgb(FLAME))
+    };
+    gfx::text_outlined(title, W / 2.0, 92.0, 26.0, color, rgb(INK), 2.5, Align::Center);
+    let lines = [
+        (tr(lang, Key::ResultsWaves), results.waves.to_string()),
+        (tr(lang, Key::ResultsKills), results.kills.to_string()),
+        (tr(lang, Key::ResultsCores), format!("+{}", results.cores)),
+        (tr(lang, Key::ResultsBest), results.best.to_string()),
+    ];
+    for (index, (label, value)) in lines.iter().enumerate() {
+        let y = 156.0 + index as f32 * 40.0;
+        gfx::text(label, 206.0, y, 16.0, rgb(DIM), Align::Left);
+        gfx::text(value, 434.0, y, 20.0, rgb(TEXT), Align::Right);
+    }
+    gfx::text(tr(lang, Key::ResultsContinue), W / 2.0, 346.0, 15.0, rgb(STEAM), Align::Center);
+}
+
+fn unlocks(game: &Game, fx: &Fx) {
+    backdrop(fx.time, W, H);
+    let lang = game.lang;
+    heading(lang, Key::UnlocksTitle, 14.0);
+    gfx::text(tr(lang, Key::UnlocksHint), 24.0, 52.0, 13.0, rgb(DIM), Align::Left);
+    let cores = format!("{} {}", tr(lang, Key::HudCores), game.meta.cores);
+    gfx::text(&cores, W - 24.0, 50.0, 17.0, rgb(GOLD), Align::Right);
+    for (index, id) in UNLOCKS.iter().enumerate() {
+        let def = id.def();
+        let (x, y, w, h) = (24.0, 78.0 + index as f32 * 88.0, 592.0, 78.0);
+        row(x, y, w, h, game.cursor == index);
+        let owned = game.meta.is_unlocked(*id);
+        let ink = if owned { gfx::fade(rgb(TEXT), 0.6) } else { rgb(TEXT) };
+        gfx::text(tr(lang, def.name), x + 20.0, y + 10.0, 19.0, ink, Align::Left);
+        gfx::text_wrapped(tr(lang, def.desc), x + 20.0, y + 38.0, w - 180.0, 13.0, 17.0, rgb(DIM), Align::Left);
+        if owned {
+            gfx::text(tr(lang, Key::UnlockOwned), x + w - 18.0, y + 28.0, 16.0, rgb(0x7BD88F), Align::Right);
+        } else {
+            let affordable = game.meta.can_buy(*id);
+            let label = format!("{} {}", tr(lang, Key::UnlockBuy), def.cost);
+            gfx::text(&label, x + w - 18.0, y + 28.0, 17.0, if affordable { rgb(GOLD) } else { rgb(RED) }, Align::Right);
+            if !affordable {
+                gfx::text(tr(lang, Key::UnlockNotEnough), x + w - 18.0, y + 50.0, 12.0, rgb(DIM), Align::Right);
+            }
+        }
+    }
+    footer(lang);
+}
+
+fn pause_menu(game: &Game) {
+    let lang = game.lang;
+    gfx::rect(0.0, 0.0, W, H, gfx::fade(rgb(0x0E0B0A), 0.72));
+    panel(200.0, 150.0, 240.0, 170.0);
+    gfx::text(tr(lang, Key::Paused), W / 2.0, 168.0, 24.0, rgb(FLAME), Align::Center);
+    let rows = [tr(lang, Key::MenuResume), tr(lang, Key::MenuAbandon)];
+    for (index, label) in rows.iter().enumerate() {
+        let y = 216.0 + index as f32 * 44.0;
+        row(220.0, y, 200.0, 36.0, game.cursor == index);
+        gfx::text(label, W / 2.0, y + 9.0, 17.0, rgb(TEXT), Align::Center);
+    }
+}

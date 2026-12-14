@@ -1,0 +1,340 @@
+//! The Store's pictures, rendered by the game itself.
+//!
+//! `forge-night-shift --capture <dir> --scene <name>` plays the game with a
+//! simple robot at the controls until the scene is on screen, draws it, and
+//! writes `<dir>/<name>.png`. The scene's window size is fixed by
+//! [`scene_size`], so a screenshot is exactly what the Store asks for.
+
+use crate::draw;
+use crate::fx::Fx;
+use crate::gfx::{self, rgb, Align, View, H, W};
+use forge_core::content::{Build, Character, Stat, WeaponInst, ARENA_H, ARENA_W, LAST_WAVE};
+use forge_core::game::{Game, Intent, Phase};
+use forge_core::meta::Meta;
+use forge_core::sim::{Carry, Run, WaveInput};
+use forge_core::text::{tr, Key, Lang};
+use forge_core::{DT, WeaponId};
+use raylib_sys as ffi;
+use std::ffi::CString;
+use std::path::Path;
+
+const INK: u32 = 0x1A0E08;
+const FLAME: u32 = 0xFF8A3C;
+const HOT: u32 = 0xE0662A;
+const GOLD: u32 = 0xFFD166;
+const DIM: u32 = 0xA79B90;
+const TEXT: u32 = 0xF2E9E1;
+
+/// The window size each scene is drawn at.
+pub fn scene_size(scene: &str) -> (i32, i32) {
+    match scene {
+        "icon" => (512, 512),
+        "cover" => (1920, 1080),
+        _ => (1024, 768),
+    }
+}
+
+/// Draws the scene in the window that is already open and writes
+/// `<dir>/<scene>.png`. The window must be the size [`scene_size`] gives.
+pub fn run(dir: &str, scene: &str, lang: Lang) {
+    let (game, fx, frames) = setup(scene, lang);
+    let _ = std::fs::create_dir_all(dir);
+    eprintln!("forge-night-shift: {scene}: {}", describe(&game));
+    let dir = Path::new(dir);
+    for left in (0..frames).rev() {
+        unsafe {
+            ffi::BeginDrawing();
+            ffi::ClearBackground(rgb(0x0E0B0A));
+            let (sw, sh, dpi) = gfx::surface();
+            match scene {
+                "icon" => icon(View::fit(512.0, 512.0, sw, sh, dpi)),
+                "cover" => cover(&game, &fx, sw, sh, dpi),
+                _ => draw::frame(&game, &fx, View::fit(W, H, sw, sh, dpi)),
+            }
+            if left == 0 {
+                ffi::rlDrawRenderBatchActive();
+                let image = ffi::LoadImageFromScreen();
+                let path = dir.join(format!("{scene}.png"));
+                let path = CString::new(path.to_string_lossy().as_bytes()).unwrap_or_default();
+                ffi::ExportImage(image, path.as_ptr());
+                ffi::UnloadImage(image);
+            }
+            ffi::EndDrawing();
+        }
+    }
+}
+
+/// Plays the game to the scene. Returns the game, its effects, and how many
+/// frames to draw so the text atlases have settled.
+pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
+    let mut fx = Fx::new();
+    let mut game = Game::new(lang, 2026, None);
+    match scene {
+        "title" => {
+            game.meta = Meta {
+                cores: 14,
+                best_wave: 9,
+                runs: 4,
+                wins: 0,
+                unlocked: [false; 4],
+            };
+            (game, fx, 4)
+        }
+        "unlocks" => {
+            game.meta = Meta {
+                cores: 26,
+                best_wave: 11,
+                runs: 6,
+                wins: 0,
+                unlocked: [true, false, false, false],
+            };
+            step(&mut game, &mut fx, &Intent { down: true, ..Intent::default() });
+            step(&mut game, &mut fx, &Intent { confirm: true, ..Intent::default() });
+            (game, fx, 4)
+        }
+        "levelup" => {
+            play(&mut game, &mut fx, |game| game.phase == Phase::LevelUp, 60.0);
+            (game, fx, 4)
+        }
+        "shop" => {
+            play(&mut game, &mut fx, |game| game.phase == Phase::Shop && game.next_wave >= 5, 60.0);
+            (game, fx, 4)
+        }
+        "wave" | "cover" => {
+            play(&mut game, &mut fx, |game| {
+                game.run.as_ref().is_some_and(|run| run.wave >= 8 && run.elapsed > 20.0)
+            }, 60.0);
+            (game, fx, 4)
+        }
+        "heat" => {
+            play(&mut game, &mut fx, |game| {
+                game.run.as_ref().is_some_and(|run| run.wave >= 6 && run.elapsed > 10.0)
+            }, 60.0);
+            // Hold the valve shut until the gauge is nearly full, then let go.
+            play(&mut game, &mut fx, |game| {
+                game.run
+                    .as_ref()
+                    .is_some_and(|run| run.player.heat.can_vent() && run.player.heat.value >= 82.0)
+            }, 9_000.0);
+            if let Some(run) = game.run.as_ref() {
+                let input = wave_input(run, 9_000.0);
+                for _ in 0..5 {
+                    step_with(&mut game, &mut fx, &Intent { move_x: input.move_x, move_y: input.move_y, confirm: true, ..Intent::default() });
+                }
+            }
+            (game, fx, 3)
+        }
+        "boss" => {
+            let mut build = Build::default();
+            for stat in [Stat::Damage, Stat::AttackSpeed, Stat::Crit, Stat::Armor, Stat::Cooling] {
+                build.add(stat, 6);
+            }
+            let carry = Carry {
+                hp: build.max_hp(Character::Apprentice.def().hp),
+                materials: 120,
+                build,
+                weapons: [
+                    WeaponId::Hammer,
+                    WeaponId::Rivet,
+                    WeaponId::Torch,
+                    WeaponId::Flamer,
+                    WeaponId::Saw,
+                ]
+                .into_iter()
+                .map(|id| WeaponInst::new(id, 3))
+                .collect(),
+            };
+            let mut run = Run::new(31_337, LAST_WAVE, Character::Apprentice, carry);
+            for _ in 0..60 * 24 {
+                let input = wave_input(&run, 60.0);
+                let events = run.step(input);
+                feed(&mut fx, &events, (run.player.x, run.player.y));
+                fx.update(DT);
+                if run.state != forge_core::RunState::Running {
+                    break;
+                }
+            }
+            game.character = Character::Apprentice;
+            game.next_wave = LAST_WAVE;
+            game.phase = Phase::Wave;
+            game.run = Some(run);
+            (game, fx, 4)
+        }
+        _ => (game, fx, 4),
+    }
+}
+
+/// What the picture shows, for the build log.
+fn describe(game: &Game) -> String {
+    match game.run.as_ref() {
+        Some(run) => format!(
+            "wave {} at {:.0}s, {} slag, heat {:.0}, {} weapons",
+            run.wave,
+            run.elapsed,
+            run.enemies.len(),
+            run.player.heat.value,
+            run.player.weapons.len()
+        ),
+        None => format!("{:?}", game.phase),
+    }
+}
+
+/// The icon: the robot's furnace core inside the heat gauge.
+pub fn icon(view: View) {
+    gfx::begin(view);
+    gfx::grad_v(0.0, 0.0, 512.0, 512.0, rgb(0x2A1810), rgb(0x0E0B0A));
+    gfx::additive(|| {
+        gfx::glow(256.0, 256.0, 260.0, gfx::fade(rgb(HOT), 0.35));
+    });
+    gfx::ring(256.0, 256.0, 168.0, 204.0, -90.0, 270.0, rgb(0x3A2A22));
+    gfx::ring(256.0, 256.0, 168.0, 204.0, -90.0, 60.0, rgb(FLAME));
+    gfx::circle(256.0, 256.0, 112.0, rgb(0x2B3036));
+    gfx::circle(256.0, 256.0, 98.0, rgb(0x596069));
+    gfx::additive(|| {
+        gfx::glow(256.0, 256.0, 150.0, gfx::fade(rgb(FLAME), 0.5));
+    });
+    gfx::circle(256.0, 256.0, 48.0, rgb(FLAME));
+    gfx::circle(256.0, 256.0, 30.0, rgb(GOLD));
+    gfx::circle(256.0 + 62.0, 256.0 - 58.0, 20.0, rgb(0xBFE6FF));
+    gfx::end();
+}
+
+/// The cover: the title beside a live frame of the game, on a 16:9 canvas.
+pub fn cover(game: &Game, fx: &Fx, sw: f32, sh: f32, dpi: f32) {
+    let outer = View::fit(1920.0, 1080.0, sw, sh, dpi);
+    let (x, y, w, h) = (700.0, 110.0, 1150.0, 862.5);
+    let inner = View::inset(
+        W,
+        H,
+        outer.ox + x * outer.zoom,
+        outer.oy + y * outer.zoom,
+        w * outer.zoom,
+        h * outer.zoom,
+        outer.px / outer.zoom,
+    );
+    gfx::begin(outer);
+    draw::backdrop(fx.time, 1920.0, 1080.0);
+    gfx::rrect(x - 14.0, y - 14.0, w + 28.0, h + 28.0, 22.0, rgb(0x0E0B0A));
+    gfx::rrect_lines(x - 14.0, y - 14.0, w + 28.0, h + 28.0, 22.0, 6.0, rgb(HOT));
+    gfx::end();
+
+    draw::game_frame(game, fx, inner);
+
+    gfx::begin(outer);
+    let lang = game.lang;
+    let other = if lang == Lang::En { Lang::Zh } else { Lang::En };
+    gfx::text_outlined(tr(lang, Key::GameTitle), 80.0, 300.0, 64.0, rgb(FLAME), rgb(INK), 4.0, Align::Left);
+    gfx::text(tr(other, Key::GameTitle), 82.0, 384.0, 36.0, rgb(GOLD), Align::Left);
+    gfx::text_wrapped(tr(lang, Key::GameTagline), 82.0, 470.0, 540.0, 30.0, 40.0, rgb(TEXT), Align::Left);
+    gfx::ring(160.0, 700.0, 52.0, 66.0, -90.0, 270.0, rgb(0x3A2A22));
+    gfx::ring(160.0, 700.0, 52.0, 66.0, -90.0, 70.0, rgb(FLAME));
+    gfx::circle(160.0, 700.0, 30.0, rgb(0x596069));
+    gfx::circle(160.0, 700.0, 13.0, rgb(FLAME));
+    gfx::text(tr(lang, Key::HintVent), 250.0, 684.0, 30.0, rgb(DIM), Align::Left);
+    gfx::end();
+}
+
+// ---- The robot at the controls ----------------------------------------
+
+fn wave_input(run: &Run, vent_at: f32) -> WaveInput {
+    let (px, py) = (run.player.x, run.player.y);
+    let (mut ax, mut ay) = (0.0, 0.0);
+    let mut close = 0;
+    for enemy in &run.enemies {
+        let dx = px - enemy.x;
+        let dy = py - enemy.y;
+        let distance = dx.hypot(dy).max(1.0);
+        if distance < 240.0 {
+            close += 1;
+            let weight = (240.0 - distance) / 240.0;
+            ax += dx / distance * weight;
+            ay += dy / distance * weight;
+        }
+    }
+    let (cx, cy) = (ARENA_W / 2.0 - px, ARENA_H / 2.0 - py);
+    let centre = cx.hypot(cy).max(1.0);
+    if centre > 250.0 {
+        ax += cx / centre * 0.6;
+        ay += cy / centre * 0.6;
+    }
+    let length = ax.hypot(ay);
+    let (move_x, move_y) = if length < 0.05 {
+        (0.0, 0.0)
+    } else {
+        (ax / length, ay / length)
+    };
+    let heat = &run.player.heat;
+    WaveInput {
+        move_x,
+        move_y,
+        vent: heat.can_vent() && heat.value >= vent_at && close >= 3,
+    }
+}
+
+fn bot(game: &Game, vent_at: f32) -> Intent {
+    let mut intent = Intent::default();
+    match game.phase {
+        Phase::Title | Phase::Character | Phase::LevelUp | Phase::Results => intent.confirm = true,
+        Phase::Unlocks => intent.back = true,
+        Phase::Wave => {
+            if game.paused {
+                intent.confirm = true;
+            } else if let Some(run) = game.run.as_ref() {
+                let input = wave_input(run, vent_at);
+                intent.move_x = input.move_x;
+                intent.move_y = input.move_y;
+                intent.confirm = input.vent;
+            }
+        }
+        Phase::Shop => {
+            let (Some(shop), Some(carry)) = (game.shop.as_ref(), game.carry.as_ref()) else {
+                return intent;
+            };
+            let offers = shop.offers.len();
+            let target = (0..offers)
+                .find(|index| shop.can_buy(*index, &carry.weapons, carry.materials).is_ok())
+                .unwrap_or(offers + 2);
+            let rows = offers + 3;
+            if game.cursor == target {
+                intent.confirm = true;
+            } else if (target + rows - game.cursor) % rows <= (game.cursor + rows - target) % rows {
+                intent.down = true;
+            } else {
+                intent.up = true;
+            }
+        }
+    }
+    intent
+}
+
+fn feed(fx: &mut Fx, events: &[forge_core::Event], at: (f32, f32)) {
+    for event in events {
+        fx.on_event(event, at.0, at.1);
+    }
+}
+
+fn step(game: &mut Game, fx: &mut Fx, intent: &Intent) {
+    let at = game
+        .run
+        .as_ref()
+        .map_or((ARENA_W / 2.0, ARENA_H / 2.0), |run| (run.player.x, run.player.y));
+    let events = game.update(intent);
+    feed(fx, &events, at);
+}
+
+fn step_with(game: &mut Game, fx: &mut Fx, intent: &Intent) {
+    step(game, fx, intent);
+    fx.update(DT);
+}
+
+/// Plays until `done` or the heat gets ahead of the robot. `vent_at` is the
+/// gauge reading at which the robot vents; above 100 it never does.
+fn play(game: &mut Game, fx: &mut Fx, done: impl Fn(&Game) -> bool, vent_at: f32) {
+    for _ in 0..400_000 {
+        if done(game) || game.phase == Phase::Results {
+            return;
+        }
+        let intent = bot(game, vent_at);
+        step_with(game, fx, &intent);
+    }
+}

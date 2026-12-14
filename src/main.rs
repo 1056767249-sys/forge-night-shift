@@ -5,22 +5,54 @@
 //! - `GIZLET_LANG`: `en` for English; Simplified Chinese otherwise.
 //! - `GIZLET_FONT_DIR`: the Runtime's shared fonts (Gizlet Sans).
 //! - `FORGE_FONT`: a TTF or OTF file to draw text with when there is no Gizlet Sans.
+//!
+//! Arguments:
+//! - `--version`: print the version and exit.
+//! - `--capture <dir> --scene <name>`: draw one Store picture into `<dir>` and exit.
 
+mod audio;
+mod capture;
+mod draw;
+mod font;
+mod fx;
+mod gfx;
+mod input;
+
+use audio::{Audio, Sfx};
+use forge_core::save::SaveData;
+use forge_core::{Game, Intent, Lang, Phase, ARENA_H, ARENA_W, DT};
+use fx::Fx;
+use input::Controls;
 use raylib_sys::{self as ffi, ConfigFlags as F};
+use std::path::{Path, PathBuf};
 
 /// Without a window system: raylib's DRM platform on the whole panel.
 const KMS: bool = cfg!(feature = "gizlet-os");
+const BACKDROP: u32 = 0x0E0B0A;
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--version") {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--version") {
         let version = option_env!("GIZLET_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
         println!("forge-night-shift {version}");
         return;
     }
-    let (w, h) = if KMS { (0, 0) } else { (960, 720) };
+    let capture_dir = value(&args, "--capture");
+    let scene = value(&args, "--scene").unwrap_or_else(|| "title".to_string());
+    let size = value(&args, "--size").and_then(|text| parse_size(&text));
+
+    let (w, h) = match size {
+        Some(size) => size,
+        None if capture_dir.is_some() => capture::scene_size(&scene),
+        None if KMS => (0, 0),
+        None => (960, 720),
+    };
     let mut flags = F::FLAG_VSYNC_HINT as u32;
     if !KMS {
         flags |= F::FLAG_MSAA_4X_HINT as u32 | F::FLAG_WINDOW_RESIZABLE as u32 | F::FLAG_WINDOW_HIGHDPI as u32;
+    }
+    if capture_dir.is_some() {
+        flags |= F::FLAG_WINDOW_HIDDEN as u32;
     }
     unsafe {
         ffi::SetTraceLogLevel(if KMS { ffi::TraceLogLevel::LOG_INFO } else { ffi::TraceLogLevel::LOG_ERROR } as i32);
@@ -33,22 +65,142 @@ fn main() {
         ffi::SetExitKey(0);
         ffi::SetTargetFPS(60);
     }
+
+    if let Some(font) = font::find() {
+        gfx::set_font(font.data, font.extension);
+    }
+    gfx::prepare(1.0);
+    let mut lang = Lang::from_code(&std::env::var("GIZLET_LANG").unwrap_or_default());
+    if !gfx::has_font() || gfx::measure("熔炉夜班", 32.0) < 32.0 {
+        lang = Lang::En;
+    }
+
+    if let Some(dir) = capture_dir {
+        capture::run(&dir, &scene, lang);
+        unsafe { ffi::CloseWindow() };
+        return;
+    }
+
+    let save_file = save_path();
+    let mut game = Game::new(lang, seed(), load_save(&save_file));
+    let mut controls = Controls::new();
+    let mut fx = Fx::new();
+    let audio_on = unsafe {
+        ffi::InitAudioDevice();
+        ffi::IsAudioDeviceReady()
+    };
+    let mut audio = Audio::new(audio_on);
+    let start = unsafe { ffi::GetTime() };
+    let mut clock = 0.0f32;
+    // Button presses wait here until a simulation step takes them, so a press
+    // is never dropped on a frame that runs no step.
+    let mut pending = Intent::default();
+
     while !unsafe { ffi::WindowShouldClose() } {
+        let dt = unsafe { ffi::GetFrameTime() }.min(0.1);
+        let now = unsafe { ffi::GetTime() } - start;
+        let (intent, quit) = controls.read(now, dt);
+        if quit {
+            break;
+        }
+        pending.up |= intent.up;
+        pending.down |= intent.down;
+        pending.left |= intent.left;
+        pending.right |= intent.right;
+        pending.confirm |= intent.confirm;
+        pending.back |= intent.back;
+        pending.pause |= intent.pause;
+        pending.move_x = intent.move_x;
+        pending.move_y = intent.move_y;
+        if !KMS && game.phase == Phase::Wave && !game.paused && !unsafe { ffi::IsWindowFocused() } {
+            pending.pause = true;
+        }
+
+        let cursor = game.cursor;
+        clock += dt;
+        while clock >= DT {
+            let events = game.update(&pending);
+            let at = game
+                .run
+                .as_ref()
+                .map_or((ARENA_W / 2.0, ARENA_H / 2.0), |run| (run.player.x, run.player.y));
+            for event in &events {
+                fx.on_event(event, at.0, at.1);
+                if let Some((sfx, volume)) = audio::sfx_for(event) {
+                    audio.play(sfx, volume);
+                }
+            }
+            pending = Intent {
+                move_x: pending.move_x,
+                move_y: pending.move_y,
+                ..Intent::default()
+            };
+            clock -= DT;
+        }
+        if game.cursor != cursor {
+            audio.play(Sfx::Move, 0.5);
+        }
+        fx.update(dt);
+        audio.tick();
+        if game.save_dirty {
+            write_save(&save_file, &game.save_text());
+            game.save_dirty = false;
+        }
+
+        let view = gfx::window_view();
         unsafe {
             ffi::BeginDrawing();
-            ffi::ClearBackground(ffi::Color { r: 20, g: 16, b: 14, a: 255 });
-            let (sw, sh) = (ffi::GetScreenWidth(), ffi::GetScreenHeight());
-            let unit = (sw as f32 / 640.0).min(sh as f32 / 480.0);
-            let side = (120.0 * unit) as i32;
-            ffi::DrawRectangle(
-                sw / 2 - side / 2,
-                sh / 2 - side / 2,
-                side,
-                side,
-                ffi::Color { r: 224, g: 102, b: 42, a: 255 },
-            );
-            ffi::EndDrawing();
+            ffi::ClearBackground(gfx::rgb(BACKDROP));
         }
+        draw::frame(&game, &fx, view);
+        gfx::letterbox(view, gfx::rgb(BACKDROP));
+        unsafe { ffi::EndDrawing() };
+    }
+
+    if audio_on {
+        unsafe { ffi::CloseAudioDevice() };
     }
     unsafe { ffi::CloseWindow() };
+}
+
+fn value(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|arg| arg == name)
+        .and_then(|index| args.get(index + 1))
+        .cloned()
+}
+
+fn parse_size(text: &str) -> Option<(i32, i32)> {
+    let (w, h) = text.split_once('x')?;
+    Some((w.trim().parse().ok()?, h.trim().parse().ok()?))
+}
+
+fn seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |time| time.as_nanos() as u64)
+}
+
+fn save_path() -> PathBuf {
+    let dir = std::env::var_os("GIZLET_SAVE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("save"));
+    dir.join("forge-night-shift.sav")
+}
+
+fn load_save(path: &Path) -> Option<SaveData> {
+    let text = std::fs::read_to_string(path).ok()?;
+    forge_core::save::decode(&text).ok()
+}
+
+/// Writes beside the save and moves it into place, so a power cut leaves the
+/// old save rather than half a new one.
+fn write_save(path: &Path, text: &str) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let temp = path.with_extension("tmp");
+    if std::fs::write(&temp, text).is_ok() {
+        let _ = std::fs::rename(&temp, path);
+    }
 }
