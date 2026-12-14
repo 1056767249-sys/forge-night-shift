@@ -68,10 +68,11 @@ jobs:
           GIZLET_RAYLIB_LIB: ${{ github.workspace }}/gizlet-os/bazel-bin/runtime
         run: ./scripts/dev.sh package
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        name: gizlet-packages-gizlet-os
-        path: dist/*.gzl
-        if-no-files-found: error
-        overwrite: true
+        with:
+          name: gizlet-packages-gizlet-os
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
 
   # The project ships a handheld package only, so there is no package-web job
   # here and no optional Windows or macOS job: the owner chose a
@@ -90,10 +91,11 @@ jobs:
           merge-multiple: true
           path: dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        name: gizlet-packages
-        path: dist/*.gzl
-        if-no-files-found: error
-        overwrite: true
+        with:
+          name: gizlet-packages
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
 
   release:
     needs: packages
