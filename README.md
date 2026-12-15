@@ -33,7 +33,7 @@ Original game: its characters, art, sound and levels are the project's own.
 | Path | Holds |
 |---|---|
 | `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, heat, waves, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
-| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound, and the capture mode that renders the Store's screenshots. |
+| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound, and the capture mode that renders the Store's screenshots. Cute pixel sprites live in `src/sprites.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
 | `scripts/` | `dev.sh` (the entry point), the device build and the packer. |
 | `store/` | The Store listing: icon, cover, screenshots and the about pages. |
 | `gizlet.toml` | What the Store and the devices read. |

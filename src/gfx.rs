@@ -11,6 +11,7 @@ use raylib_sys::{self as ffi, Camera2D, Color, Font, Rectangle, Vector2};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::{c_int, CString};
+use std::cell::OnceCell;
 use std::sync::OnceLock;
 
 pub const W: f32 = 640.0;
@@ -250,6 +251,7 @@ pub fn circle(x: f32, y: f32, r: f32, c: Color) {
     }
 }
 
+#[allow(dead_code)]
 pub fn circle_lines(x: f32, y: f32, r: f32, thick: f32, c: Color) {
     if r > 0.0 && thick > 0.0 {
         unsafe { ffi::DrawRing(v(x, y), (r - thick / 2.0).max(0.0), r + thick / 2.0, 0.0, 360.0, segs(r) * 2, c) }
@@ -298,17 +300,76 @@ pub fn grad_v(x: f32, y: f32, w: f32, h: f32, top: Color, bottom: Color) {
 }
 
 /// A soft round light that fades to nothing at `r`.
+///
+/// raylib's `DrawCircleGradient` rasterises the gradient on the CPU for every
+/// call. The game draws dozens of large glows every frame (floor, menu embers,
+/// sparks, the player), which stutters on the handheld. Instead we rasterise
+/// one white radial texture at startup and tint+scale it here: a single
+/// textured quad per glow, with no per-pixel work on the device.
 pub fn glow(x: f32, y: f32, r: f32, c: Color) {
-    if r > 0.0 {
-        unsafe { ffi::DrawCircleGradient(v(x, y), r, c, fade(c, 0.0)) }
+    if r <= 0.0 {
+        return;
     }
+    let tex = glow_texture();
+    let d = r * 2.0;
+    unsafe { ffi::DrawTextureEx(tex, v(x - r, y - r), 0.0, d / GLOW_N as f32, c) }
+}
+
+const GLOW_N: i32 = 96;
+
+thread_local! {
+    static GLOW_TEX: OnceCell<ffi::Texture2D> = const { OnceCell::new() };
+}
+
+fn glow_texture() -> ffi::Texture2D {
+    GLOW_TEX.with(|cell| {
+        *cell.get_or_init(|| unsafe {
+            let n = GLOW_N;
+            let mut image = ffi::GenImageColor(n, n, Color { r: 255, g: 255, b: 255, a: 0 });
+            let mid = (n - 1) as f32 / 2.0;
+            for y in 0..n {
+                for x in 0..n {
+                    let dx = x as f32 - mid;
+                    let dy = y as f32 - mid;
+                    let t = (dx * dx + dy * dy).sqrt() / mid;
+                    if t <= 1.0 {
+                        let fall = (1.0 - t).powi(2);
+                        let a = (fall * 255.0) as u8;
+                        ffi::ImageDrawPixel(&mut image, x, y, Color { r: 255, g: 255, b: 255, a });
+                    }
+                }
+            }
+            let texture = ffi::LoadTextureFromImage(image);
+            ffi::UnloadImage(image);
+            ffi::SetTextureFilter(texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
+            texture
+        })
+    })
 }
 
 /// Draws what `f` draws with additive blending, for light.
+///
+/// Switching the blend mode flushes raylib's render batch, so doing it once
+/// per particle (hundreds of times a frame) stalls the handheld. Nested and
+/// repeated calls share a single switch via this depth counter: only the
+/// outermost call touches the GPU state.
 pub fn additive(f: impl FnOnce()) {
-    unsafe { ffi::BeginBlendMode(ffi::BlendMode::BLEND_ADDITIVE as i32) };
-    f();
-    unsafe { ffi::EndBlendMode() };
+    ADDITIVE_DEPTH.with(|depth| {
+        let outer = depth.replace(depth.get() + 1) == 0;
+        if outer {
+            unsafe { ffi::BeginBlendMode(ffi::BlendMode::BLEND_ADDITIVE as i32) };
+        }
+        f();
+        let now = depth.get() - 1;
+        depth.set(now);
+        if outer {
+            unsafe { ffi::EndBlendMode() };
+        }
+    });
+}
+
+thread_local! {
+    static ADDITIVE_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 // ---- Text --------------------------------------------------------------

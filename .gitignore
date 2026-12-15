@@ -5,3 +5,6 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# WorkBuddy preview metadata
+*.miora

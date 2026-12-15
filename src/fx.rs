@@ -292,39 +292,49 @@ impl Fx {
     }
 
     /// Draws everything in world coordinates.
+    ///
+    /// All additive light is batched into ONE blend-mode switch. Switching
+    /// blend mode flushes raylib's batch; a switch per particle (up to 520 a
+    /// frame) was the main source of the handheld stutter.
     pub fn draw(&self) {
+        // Regular alpha-blended pass: expanding rings and solid debris.
         for ring in &self.rings {
             let t = 1.0 - ring.life / ring.max;
             let radius = ring.r0 + (ring.r1 - ring.r0) * gfx::ease_out(t);
             let alpha = 1.0 - t;
             gfx::ring(ring.x, ring.y, radius - ring.thick * alpha, radius, 0.0, 360.0, gfx::fade(ring.color, alpha));
         }
-        for flame in &self.flames {
-            let alpha = flame.life / flame.max;
-            gfx::additive(|| {
+        for part in &self.parts {
+            if !part.glow {
+                let alpha = part.life / part.max;
+                gfx::circle(part.x, part.y, part.size * alpha, gfx::fade(part.color, alpha));
+            }
+        }
+
+        // Single additive pass for every light source.
+        gfx::additive(|| {
+            for flame in &self.flames {
+                let alpha = flame.life / flame.max;
                 for step in 1..=4 {
                     let distance = flame.range * step as f32 / 4.0;
                     let (x, y) = (flame.x + flame.angle.cos() * distance, flame.y + flame.angle.sin() * distance);
                     gfx::circle(x, y, distance * flame.half.tan(), gfx::fade(rgb(0xFF7A2F), 0.3 * alpha));
                 }
-            });
-        }
-        for beam in &self.beams {
-            let alpha = beam.life / beam.max;
-            gfx::additive(|| {
+            }
+            for beam in &self.beams {
+                let alpha = beam.life / beam.max;
                 gfx::line(beam.x0, beam.y0, beam.x1, beam.y1, beam.width * 1.6, gfx::fade(beam.color, 0.4 * alpha));
                 gfx::line(beam.x0, beam.y0, beam.x1, beam.y1, beam.width * 0.45, gfx::fade(rgb(0xFFFFFF), 0.85 * alpha));
-            });
-        }
-        for part in &self.parts {
-            let alpha = part.life / part.max;
-            let color = gfx::fade(part.color, alpha);
-            if part.glow {
-                gfx::additive(|| gfx::circle(part.x, part.y, part.size * (0.6 + 0.4 * alpha), color));
-            } else {
-                gfx::circle(part.x, part.y, part.size * alpha, color);
             }
-        }
+            for part in &self.parts {
+                if part.glow {
+                    let alpha = part.life / part.max;
+                    gfx::circle(part.x, part.y, part.size * (0.6 + 0.4 * alpha), gfx::fade(part.color, alpha));
+                }
+            }
+        });
+
+        // Floating numbers sit on top, with their normal-blended outlines.
         for note in &self.notes {
             let alpha = (note.life / note.max).min(1.0);
             gfx::text_outlined(

@@ -3,6 +3,7 @@
 
 use crate::fx::{enemy_colors, Fx};
 use crate::gfx::{self, rgb, Align, View, H, W};
+use crate::sprites;
 use forge_core::content::{
     Rarity, WeaponId, ARENA_H, ARENA_W, CHARACTERS, LAST_WAVE, MAX_WEAPONS, MAX_WEAPON_LEVEL,
     PLAYER_RADIUS, UNLOCKS,
@@ -13,6 +14,7 @@ use forge_core::shop::{repair_cost, BuyOutcome, OfferKind};
 use forge_core::sim::{Enemy, Run};
 use forge_core::text::{tr, Key, Lang};
 use raylib_sys::{self as ffi, Camera2D, Color};
+use std::cell::OnceCell;
 use std::f32::consts::TAU;
 
 const PANEL: u32 = 0x241D19;
@@ -115,103 +117,138 @@ fn world(game: &Game, fx: &Fx, view: View) {
     unsafe { ffi::EndMode2D() };
 }
 
+// The foundry floor is static, so it is baked once into a texture. A frame
+// then draws one quad instead of dozens of lines and gradient circles.
+thread_local! {
+    static FLOOR_TEX: OnceCell<ffi::Texture2D> = const { OnceCell::new() };
+}
+
+const FLOOR_TILE: i32 = 100;
+
+fn floor_texture() -> ffi::Texture2D {
+    FLOOR_TEX.with(|cell| {
+        *cell.get_or_init(|| unsafe {
+            let w = ARENA_W as i32;
+            let h = ARENA_H as i32;
+            let mut img = ffi::GenImageColor(w, h, rgb(0x1A1512));
+
+            // Steel plates: alternating shade, seam, bevel and rivets.
+            let tile = FLOOR_TILE;
+            for gy in 0..(h / tile + 1) {
+                for gx in 0..(w / tile + 1) {
+                    let x = gx * tile;
+                    let y = gy * tile;
+                    let base = if (gx + gy) % 2 == 0 { rgb(0x221B17) } else { rgb(0x1E1815) };
+                    ffi::ImageDrawRectangle(&mut img, x + 2, y + 2, tile - 4, tile - 4, base);
+                    // top/left bevel highlight, bottom/right shadow
+                    ffi::ImageDrawRectangle(&mut img, x + 2, y + 2, tile - 4, 2, rgb(0x2E251F));
+                    ffi::ImageDrawRectangle(&mut img, x + 2, y + 2, 2, tile - 4, rgb(0x2E251F));
+                    ffi::ImageDrawRectangle(&mut img, x + 2, y + tile - 4, tile - 4, 2, rgb(0x16110E));
+                    ffi::ImageDrawRectangle(&mut img, x + tile - 4, y + 2, 2, tile - 4, rgb(0x16110E));
+                    // rivets in each corner
+                    for (rx, ry) in [(x + 9, y + 9), (x + tile - 9, y + 9), (x + 9, y + tile - 9), (x + tile - 9, y + tile - 9)] {
+                        ffi::ImageDrawCircle(&mut img, rx, ry, 2, rgb(0x3A2E26));
+                        ffi::ImageDrawCircle(&mut img, rx - 1, ry - 1, 1, rgb(0x504034));
+                    }
+                }
+            }
+
+            // Central furnace motif: concentric brass rings and a dark core.
+            let (cx, cy) = (w / 2, h / 2);
+            for (radius, color) in [
+                (170i32, rgb(0x3A2A20)),
+                (158, rgb(0x4A3526)),
+                (110, rgb(0x3A2A20)),
+                (100, rgb(0x4A3526)),
+            ] {
+                draw_ring_img(&mut img, cx, cy, radius, 5, color);
+            }
+            // radial ticks on the outer ring
+            for n in 0..24 {
+                let a = n as f32 * TAU / 24.0;
+                let (s, c) = (a.sin(), a.cos());
+                let (x0, y0) = (cx as f32 + s * 134.0, cy as f32 + c * 134.0);
+                let (x1, y1) = (cx as f32 + s * 150.0, cy as f32 + c * 150.0);
+                ffi::ImageDrawLineEx(&mut img, gfx::v(x0, y0), gfx::v(x1, y1), 3, rgb(0x3A2A20));
+            }
+            // warm scorch in the very centre
+            for ring in (0..90).rev().step_by(6) {
+                let t = ring as f32 / 90.0;
+                let shade = gfx::mix(rgb(0x3A2015), rgb(0x1A1512), t);
+                ffi::ImageDrawCircle(&mut img, cx, cy, ring, shade);
+            }
+
+            // Hazard-striped rim.
+            let rim = 12;
+            for x in (0..w).step_by(40) {
+                let color = if (x / 40) % 2 == 0 { rgb(0x7A4322) } else { rgb(0x2A1B12) };
+                ffi::ImageDrawRectangle(&mut img, x, 0, 40, rim, color);
+                ffi::ImageDrawRectangle(&mut img, x, h - rim, 40, rim, color);
+            }
+            for y in (0..h).step_by(40) {
+                let color = if (y / 40) % 2 == 0 { rgb(0x7A4322) } else { rgb(0x2A1B12) };
+                ffi::ImageDrawRectangle(&mut img, 0, y, rim, 40, color);
+                ffi::ImageDrawRectangle(&mut img, w - rim, y, rim, 40, color);
+            }
+
+            let texture = ffi::LoadTextureFromImage(img);
+            ffi::UnloadImage(img);
+            ffi::SetTextureFilter(texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
+            texture
+        })
+    })
+}
+
+fn draw_ring_img(img: &mut ffi::Image, cx: i32, cy: i32, r: i32, thick: i32, color: Color) {
+    // Cheap raster ring: four bounding bands; good enough for baked decoration.
+    unsafe {
+        ffi::ImageDrawCircle(img, cx, cy, r, color);
+        ffi::ImageDrawCircle(img, cx, cy, r - thick, rgb(0x1A1512));
+    }
+}
+
 fn floor(time: f32) {
-    gfx::rect(0.0, 0.0, ARENA_W, ARENA_H, rgb(0x1B1613));
-    for n in 0..=20 {
-        let x = n as f32 * 80.0;
-        gfx::line(x, 0.0, x, ARENA_H, 1.0, rgb(0x261F1B));
+    let tex = floor_texture();
+    unsafe {
+        ffi::DrawTexture(tex, 0, 0, gfx::rgb(0xFFFFFF));
     }
-    for n in 0..=15 {
-        let y = n as f32 * 80.0;
-        gfx::line(0.0, y, ARENA_W, y, 1.0, rgb(0x261F1B));
-    }
+    // Only the furnace's slow breathing light stays dynamic.
     let (cx, cy) = (ARENA_W / 2.0, ARENA_H / 2.0);
     let pulse = 0.5 + 0.5 * (time * 1.6).sin();
     gfx::additive(|| {
-        gfx::glow(cx, cy, 260.0, gfx::fade(rgb(0xFF6A2A), 0.07 + 0.04 * pulse));
+        gfx::glow(cx, cy, 220.0, gfx::fade(rgb(0xFF6A2A), 0.06 + 0.05 * pulse));
     });
-    gfx::ring(cx, cy, 150.0, 156.0, 0.0, 360.0, rgb(0x3A2A22));
-    gfx::ring(cx, cy, 96.0, 100.0, 0.0, 360.0, rgb(0x3A2A22));
-    for corner in [(0.0, 0.0), (ARENA_W, 0.0), (0.0, ARENA_H), (ARENA_W, ARENA_H)] {
-        gfx::additive(|| {
-            gfx::glow(corner.0, corner.1, 180.0, gfx::fade(rgb(0xE0662A), 0.10));
-        });
-    }
-    gfx::rrect_lines(-8.0, -8.0, ARENA_W + 16.0, ARENA_H + 16.0, 6.0, 10.0, rgb(0x5A2E1E));
 }
 
 fn enemy_shape(enemy: &Enemy, time: f32) {
-    let (body, hot) = enemy_colors(enemy.kind);
-    let body = if enemy.flash > 0.0 { rgb(0xFFFFFF) } else { body };
-    let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
-    match enemy.kind {
-        forge_core::EnemyKind::Slag => {
-            gfx::circle(x, y, r, body);
-            gfx::circle(x - r * 0.25, y - r * 0.25, r * 0.45, gfx::fade(hot, 0.55));
-        }
-        forge_core::EnemyKind::Cinder => {
-            gfx::poly(x, y, 3, r * 1.3, time * 220.0 + enemy.id as f32 * 40.0, body);
-            gfx::circle(x, y, r * 0.45, hot);
-        }
-        forge_core::EnemyKind::Spark => {
-            gfx::additive(|| gfx::glow(x, y, r * 2.6, gfx::fade(hot, 0.35)));
-            gfx::circle(x, y, r, hot);
-        }
-        forge_core::EnemyKind::Brute => {
-            gfx::poly(x, y, 6, r * 1.14, 0.0, rgb(0x3B1515));
-            gfx::circle(x, y, r * 0.84, body);
-            gfx::circle(x, y, r * 0.4, hot);
-        }
-        forge_core::EnemyKind::Molten => {
-            let pulse = 0.5 + 0.5 * (time * 5.0 + enemy.id as f32).sin();
-            gfx::additive(|| gfx::glow(x, y, r * 2.2, gfx::fade(hot, 0.22)));
-            gfx::circle(x, y, r, body);
-            gfx::circle(x, y, r * (0.45 + 0.15 * pulse), hot);
-        }
-        forge_core::EnemyKind::Shield => {
-            gfx::circle(x, y, r, body);
-            gfx::circle_lines(x, y, r, 3.5, hot);
-        }
-        forge_core::EnemyKind::Splitter => {
-            gfx::circle(x, y, r, body);
-            gfx::line(x, y - r, x, y + r, 2.5, rgb(0x2A1A3F));
-            gfx::circle(x - r * 0.42, y, r * 0.24, hot);
-            gfx::circle(x + r * 0.42, y, r * 0.24, hot);
-        }
-        forge_core::EnemyKind::Ember => {
-            gfx::circle(x, y, r, body);
-            gfx::circle(x, y, r * 0.4, hot);
-            let wave = 0.35 + 0.25 * (time * 4.0 + enemy.id as f32).sin();
-            gfx::ring(x, y, r + 4.0, r + 7.0, 0.0, 360.0, gfx::fade(hot, wave));
-        }
-        forge_core::EnemyKind::Boss => boss_shape(enemy, time),
+    if enemy.kind == forge_core::EnemyKind::Boss {
+        boss_shape(enemy, time);
+        return;
     }
+    let (_, hot) = enemy_colors(enemy.kind);
+    let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
+    // Spark and molten slag carry a small light; the grid is the character.
+    match enemy.kind {
+        forge_core::EnemyKind::Spark | forge_core::EnemyKind::Molten => {
+            gfx::additive(|| gfx::glow(x, y, r * 2.3, gfx::fade(hot, 0.3)));
+        }
+        _ => {}
+    }
+    // A sprite is a little larger than the collision circle so the art reads.
+    let d = r * 2.7;
+    let bob = (time * 2.4 + enemy.id as f32 * 0.7).sin() * r * 0.05;
+    sprites::draw(sprites::enemy(enemy.kind), x, y + bob, d, gfx::rgb(0xFFFFFF), enemy.flash);
 }
 
 fn boss_shape(enemy: &Enemy, time: f32) {
-    let (body, hot) = enemy_colors(enemy.kind);
+    let (_, hot) = enemy_colors(enemy.kind);
     let pulse = 0.5 + 0.5 * (time * (2.0 + enemy.phase as f32 * 1.5)).sin();
     let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
-    gfx::additive(|| gfx::glow(x, y, r * 2.6, gfx::fade(hot, 0.22 + 0.2 * pulse)));
-    gfx::poly(x, y, 8, r * 1.1, time * 12.0, rgb(0x241111));
-    gfx::circle(x, y, r, body);
-    for n in 0..6 {
-        let angle = n as f32 * TAU / 6.0 + time * 0.4;
-        let (dx, dy) = (angle.cos(), angle.sin());
-        gfx::line(
-            x + dx * r * 0.3,
-            y + dy * r * 0.3,
-            x + dx * r * 0.95,
-            y + dy * r * 0.95,
-            3.5,
-            gfx::fade(hot, 0.75),
-        );
-    }
-    gfx::ring(x, y, r * 0.55, r * 0.78, 0.0, 360.0, gfx::fade(hot, 0.55 + 0.45 * pulse));
-    gfx::circle(x, y, r * (0.26 + 0.08 * pulse), hot);
-    if enemy.flash > 0.0 {
-        gfx::circle(x, y, r, gfx::fade(rgb(0xFFFFFF), 0.55));
-    }
+    gfx::additive(|| gfx::glow(x, y, r * 2.4, gfx::fade(hot, 0.2 + 0.18 * pulse)));
+    // The furnace-heart keeps a pulsing core halo over its pixel face.
+    gfx::ring(x, y, r * 1.02, r * 1.12, 0.0, 360.0, gfx::fade(hot, 0.4 + 0.4 * pulse));
+    let d = r * 2.5;
+    sprites::draw(sprites::enemy(enemy.kind), x, y, d, gfx::rgb(0xFFFFFF), enemy.flash);
 }
 
 fn player_shape(run: &Run, time: f32) {
@@ -225,19 +262,23 @@ fn player_shape(run: &Run, time: f32) {
     } else {
         gfx::mix(rgb(0xFFB35C), rgb(0xFF4A2A), heat)
     };
-    gfx::ellipse(x, y + PLAYER_RADIUS * 0.9, PLAYER_RADIUS * 1.1, PLAYER_RADIUS * 0.45, gfx::fade(rgb(0x000000), 0.35));
+    // Ground shadow keeps the sprite planted in the foundry.
+    gfx::ellipse(x, y + PLAYER_RADIUS * 0.95, PLAYER_RADIUS * 1.0, PLAYER_RADIUS * 0.4, gfx::fade(rgb(0x000000), 0.35));
     if player.heat.is_overdriven() {
         let flicker = 0.35 + 0.15 * (time * 10.0).sin();
-        gfx::additive(|| gfx::glow(x, y, 36.0, gfx::fade(rgb(FLAME), flicker)));
+        gfx::additive(|| gfx::glow(x, y, 38.0, gfx::fade(rgb(FLAME), flicker)));
+    } else if heat > 0.3 {
+        gfx::additive(|| gfx::glow(x, y, 16.0 + 14.0 * heat, gfx::fade(core, 0.35 * heat)));
     }
-    gfx::circle(x, y, PLAYER_RADIUS, rgb(0x2B3036));
-    gfx::circle(x, y, PLAYER_RADIUS - 2.5, rgb(0x596069));
-    gfx::circle(x, y, 5.0 + 2.5 * heat, core);
-    gfx::additive(|| gfx::glow(x, y, 12.0 + 12.0 * heat, gfx::fade(core, 0.5)));
-    let (fx, fy) = player.facing;
-    gfx::circle(x + fx * 9.5, y + fy * 9.5, 3.0, rgb(STEAM));
+    let d = PLAYER_RADIUS * 2.9;
+    let bob = (time * 3.0).sin() * 1.2;
+    sprites::draw(sprites::player(), x, y + bob, d, gfx::rgb(0xFFFFFF), 0.0);
+    // Heat gauge lives on the robot: a ring that fills as the furnace heats.
     if heat > 0.02 {
-        gfx::ring(x, y, PLAYER_RADIUS + 3.0, PLAYER_RADIUS + 5.5, -90.0, -90.0 + 360.0 * heat, core);
+        gfx::ring(x, y, PLAYER_RADIUS + 4.0, PLAYER_RADIUS + 6.5, -90.0, -90.0 + 360.0 * heat, core);
+    }
+    if player.heat.is_jammed() {
+        gfx::ring(x, y, PLAYER_RADIUS + 8.0, PLAYER_RADIUS + 10.0, 0.0, 360.0, gfx::fade(rgb(RED), 0.6));
     }
 }
 

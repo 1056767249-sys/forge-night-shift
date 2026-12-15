@@ -19,6 +19,7 @@ mod font;
 mod fx;
 mod gfx;
 mod input;
+mod sprites;
 
 use audio::{Audio, Sfx};
 use forge_core::save::SaveData;
