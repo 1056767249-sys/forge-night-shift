@@ -19,7 +19,7 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 - **Supply room between waves**: three weapons and one upgrade on the shelf, a reroll that gets dearer each time, and one patch-up per visit.
 - **Permanent unlocks** bought with cores, one for every wave you clear and ten more for beating the boss: the railgun, the saw blades, the Welder robot and a spare-parts box of starting scrap.
 - **Two robots**: the Apprentice with a rivet gun, and the Welder with a torch who cools 25% faster.
-- English and Simplified Chinese, synthesized sound effects, and a run that is saved in the supply room and whenever a wave starts, so you can put the handheld down and continue later.
+- English and Simplified Chinese, a bouncy toy-workshop soundtrack with synthesized sound effects, and a run that is saved in the supply room and whenever a wave starts, so you can put the handheld down and continue later.
 
 ## Tips
 
@@ -33,4 +33,4 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 
 ## Credits
 
-An original game. Its code, art, sound and text are the project's own: every shape is drawn and every sound is synthesized by the game itself. The code is MIT licensed, and the packaging scripts are adapted from [gizlet/overeaten](https://github.com/gizlet/overeaten) (MIT).
+An original game. Its code, art, sound and text are the project's own: every shape is drawn and every sound, music included, is synthesized by the game itself. The code is MIT licensed, and the packaging scripts are adapted from [gizlet/overeaten](https://github.com/gizlet/overeaten) (MIT).

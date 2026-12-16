@@ -8,7 +8,10 @@ The game ships no third-party art, audio or fonts.
   floor is likewise generated in code.
 - **Store pictures:** the icon, the cover and the screenshots in `store/` are
   rendered by the game's own capture mode, not painted or photographed.
-- **Sound:** every effect is synthesized by the game's own code when it starts.
+- **Sound:** every effect and the looping background tune are synthesized by
+  the game's own code when it starts; the tune is a 32-bar toy-workshop loop
+  mixing round bass, off-beat organ stabs, bell arpeggios, hammer clanks,
+  steam-hiss hats and a shift whistle.
 - **Text:** on Gizlet OS the game draws with the Runtime's shared font, Gizlet
   Sans. On a desktop it uses a system font named by `FORGE_FONT`, and falls
   back to English when it finds no font that draws both English and Chinese.

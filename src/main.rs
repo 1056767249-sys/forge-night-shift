@@ -11,6 +11,7 @@
 //! Arguments:
 //! - `--version`: print the version and exit.
 //! - `--capture <dir> --scene <name>`: draw one Store picture into `<dir>` and exit.
+//! - `--music-wav <file>`: write the looped background tune to a WAV file and exit.
 
 mod audio;
 mod capture;
@@ -39,6 +40,13 @@ fn main() {
     if args.iter().any(|arg| arg == "--version") {
         let version = option_env!("GIZLET_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
         println!("forge-night-shift {version}");
+        return;
+    }
+    if let Some(path) = value(&args, "--music-wav") {
+        if let Err(error) = audio::write_music_wav(Path::new(&path)) {
+            eprintln!("forge-night-shift: could not write {path}: {error}");
+            std::process::exit(1);
+        }
         return;
     }
     let capture_dir = value(&args, "--capture");
@@ -147,7 +155,7 @@ fn main() {
             audio.play(Sfx::Move, 0.5);
         }
         fx.update(dt);
-        audio.tick();
+        audio.tick(dt, &game);
         if game.save_dirty {
             write_save(&save_file, &game.save_text());
             game.save_dirty = false;
@@ -164,6 +172,7 @@ fn main() {
     }
 
     if audio_on {
+        audio.shutdown();
         unsafe { ffi::CloseAudioDevice() };
     }
     unsafe { ffi::CloseWindow() };

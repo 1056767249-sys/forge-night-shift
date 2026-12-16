@@ -21,9 +21,10 @@ Original game: its characters, art, sound and levels are the project's own.
 - **First version:** 14 weapons (six carried at once, hovering around the
   robot; buying a matching copy merges it up a level), 8 enemies and a boss,
   12 stat upgrades, a shop, permanent unlocks kept between runs, English and
-  Simplified Chinese, and synthesized sound effects.
-- **Not in the first version:** music, achievements, multiplayer, rumble,
-  touch, and third-party art.
+  Simplified Chinese, synthesized sound effects, and a looping toy-workshop
+  soundtrack that gets faster for the boss.
+- **Not in the first version:** achievements, multiplayer, rumble, touch, and
+  third-party art.
 - **Target:** Gizlet OS handhelds only (`aarch64-unknown-linux-gnu`, `lite`),
   laid out for the R36S's 640×480 and the R36MAX2's 1024×768. No Windows, macOS
   or web package, by the owner's decision.
@@ -35,7 +36,7 @@ Original game: its characters, art, sound and levels are the project's own.
 | Path | Holds |
 |---|---|
 | `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, heat, waves, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
-| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound, and the capture mode that renders the Store's screenshots. Cute pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
+| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound and the looping workshop tune (both generated in `src/audio.rs`), and the capture mode that renders the Store's screenshots. Cute pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
 | `scripts/` | `dev.sh` (the entry point), the device build and the packer. |
 | `store/` | The Store listing: icon, cover, screenshots and the about pages. |
 | `gizlet.toml` | What the Store and the devices read. |
@@ -59,7 +60,9 @@ The Store's icon, cover and screenshots are rendered by the game itself:
 `forge-night-shift --capture <dir> --scene <name>` plays to a scene and writes
 `<dir>/<name>.png` (`icon`, `cover`, `title`, `wave`, `heat`, `boss`, `shop`,
 `levelup`, `unlocks`). `.github/workflows/captures.yml` runs them on a virtual
-display and uploads the pictures for review.
+display and uploads the pictures for review. `forge-night-shift --music-wav
+<file>` writes the synthesized background tune to a WAV file for listening
+offline.
 
 ## Controls
 
