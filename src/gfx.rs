@@ -273,13 +273,6 @@ pub fn line(x1: f32, y1: f32, x2: f32, y2: f32, thick: f32, c: Color) {
     unsafe { ffi::DrawLineEx(v(x1, y1), v(x2, y2), thick, c) }
 }
 
-/// A filled triangle in any winding.
-pub fn tri(a: (f32, f32), b: (f32, f32), c: (f32, f32), col: Color) {
-    let cross = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
-    let (b, c) = if cross > 0.0 { (c, b) } else { (b, c) };
-    unsafe { ffi::DrawTriangle(v(a.0, a.1), v(b.0, b.1), v(c.0, c.1), col) }
-}
-
 /// A regular polygon; `rotation` in degrees.
 pub fn poly(x: f32, y: f32, sides: i32, r: f32, rotation: f32, c: Color) {
     if r > 0.0 {

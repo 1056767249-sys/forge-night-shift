@@ -3,8 +3,9 @@
 The game ships no third-party art, audio or fonts.
 
 - **Art:** every shape on screen is drawn by the game's own code. The cute
-  pixel sprites are colour grids embedded in `src/sprites.rs` and rasterised
-  to textures at runtime; the foundry floor is likewise generated in code.
+  pixel sprites are colour grids embedded in `src/sprites.rs`, and the weapon
+  icons in `src/weapon_art.rs`, rasterised to textures at runtime; the foundry
+  floor is likewise generated in code.
 - **Store pictures:** the icon, the cover and the screenshots in `store/` are
   rendered by the game's own capture mode, not painted or photographed.
 - **Sound:** every effect is synthesized by the game's own code when it starts.

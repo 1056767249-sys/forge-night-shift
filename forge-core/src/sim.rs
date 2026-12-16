@@ -8,7 +8,7 @@ use crate::content::{
 use crate::heat::{Heat, BASE_COOLING};
 use crate::rng::Rng;
 use crate::waves::{self, Scale, WaveDef};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 const CELL: f32 = 80.0;
 const GRID_W: usize = 20;
@@ -32,6 +32,10 @@ pub enum RunState {
 pub enum Event {
     Shoot(WeaponId),
     Slam { x: f32, y: f32, radius: f32 },
+    Swing { x: f32, y: f32, angle: f32, half: f32, range: f32 },
+    Blast { x: f32, y: f32, radius: f32 },
+    Arc { x0: f32, y0: f32, x1: f32, y1: f32 },
+    Pulse { x: f32, y: f32, radius: f32 },
     Beam { x0: f32, y0: f32, x1: f32, y1: f32, width: f32 },
     Flame { x: f32, y: f32, angle: f32, half: f32, range: f32 },
     Hit { x: f32, y: f32, crit: bool, killed: bool },
@@ -118,6 +122,25 @@ pub struct Bullet {
     pub crit: bool,
     pub life: f32,
     pub weapon: WeaponId,
+    /// How many more enemies it can pass through.
+    pub pierce: u8,
+    /// The last enemy it struck, so a piercing bolt cannot hit it twice.
+    pub skip_id: u32,
+}
+
+/// Something thrown that bursts when it lands: a slag flask or a dropped anvil.
+#[derive(Clone, Copy, Debug)]
+pub struct Lob {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub t: f32,
+    pub dur: f32,
+    pub radius: f32,
+    pub damage: f32,
+    pub crit_chance: f32,
+    pub weapon: WeaponId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -183,6 +206,7 @@ pub struct Run {
     pub player: Player,
     pub enemies: Vec<Enemy>,
     pub bullets: Vec<Bullet>,
+    pub lobs: Vec<Lob>,
     pub enemy_bullets: Vec<EnemyBullet>,
     pub pickups: Vec<Pickup>,
     pub orbit: f32,
@@ -225,6 +249,7 @@ impl Run {
             },
             enemies: Vec::new(),
             bullets: Vec::new(),
+            lobs: Vec::new(),
             enemy_bullets: Vec::new(),
             pickups: Vec::new(),
             orbit: 0.0,
@@ -285,6 +310,7 @@ impl Run {
             }
             self.fire_weapons();
             self.update_saws();
+            self.update_lobs();
             self.update_bullets();
             self.touch_player();
             self.update_enemy_bullets();
@@ -672,6 +698,8 @@ impl Run {
                         crit,
                         life: def.range / BULLET_SPEED,
                         weapon: id,
+                        pierce: 0,
+                        skip_id: 0,
                     });
                     self.add_heat(def.heat);
                 }
@@ -816,6 +844,313 @@ impl Run {
                 true
             }
             WeaponId::Saw => false,
+            WeaponId::Wrench => {
+                let range = id.reach_at(level);
+                let (ux, uy) = match self.nearest_target(px, py, range * 1.3) {
+                    Some(index) => {
+                        let dx = self.enemies[index].x - px;
+                        let dy = self.enemies[index].y - py;
+                        let distance = dx.hypot(dy).max(1.0);
+                        (dx / distance, dy / distance)
+                    }
+                    None => self.player.facing,
+                };
+                let half = 1.0;
+                let angle = uy.atan2(ux);
+                let mut targets = std::mem::take(&mut self.scratch);
+                targets.clear();
+                for (index, enemy) in self.enemies.iter().enumerate() {
+                    if enemy.dead {
+                        continue;
+                    }
+                    let dx = enemy.x - px;
+                    let dy = enemy.y - py;
+                    let distance = dx.hypot(dy);
+                    if distance > range + enemy.radius {
+                        continue;
+                    }
+                    let mut delta = dy.atan2(dx) - angle;
+                    while delta > PI {
+                        delta -= TAU;
+                    }
+                    while delta < -PI {
+                        delta += TAU;
+                    }
+                    if delta.abs() < half + 0.12 || distance < enemy.radius + PLAYER_RADIUS {
+                        targets.push(index);
+                    }
+                }
+                if targets.is_empty() {
+                    self.scratch = targets;
+                    return false;
+                }
+                self.events.push(Event::Swing {
+                    x: px,
+                    y: py,
+                    angle,
+                    half,
+                    range,
+                });
+                for index in targets.iter().copied() {
+                    let dx = self.enemies[index].x - px;
+                    let dy = self.enemies[index].y - py;
+                    let distance = dx.hypot(dy).max(1.0);
+                    let crit = self.rng.chance(crit_chance);
+                    self.hit_enemy(index, damage, crit, dx / distance * 26.0, dy / distance * 26.0);
+                }
+                targets.clear();
+                self.scratch = targets;
+                self.add_heat(def.heat);
+                true
+            }
+            WeaponId::Nailgun => {
+                let Some(index) = self.nearest_target(px, py, def.range) else {
+                    return false;
+                };
+                let dx = self.enemies[index].x - px;
+                let dy = self.enemies[index].y - py;
+                let distance = dx.hypot(dy).max(1.0);
+                let base = (dy / distance).atan2(dx / distance);
+                let count = id.count_at(level);
+                let fan = 0.7;
+                let speed = 600.0;
+                for n in 0..count {
+                    let spread = if count > 1 {
+                        (n as f32 / (count - 1) as f32 - 0.5) * fan
+                    } else {
+                        0.0
+                    };
+                    let angle = base + spread;
+                    let crit = self.rng.chance(crit_chance);
+                    self.bullets.push(Bullet {
+                        x: px,
+                        y: py,
+                        vx: angle.cos() * speed,
+                        vy: angle.sin() * speed,
+                        radius: 4.0,
+                        damage,
+                        crit,
+                        life: def.range / speed,
+                        weapon: id,
+                        pierce: 0,
+                        skip_id: 0,
+                    });
+                    self.add_heat(def.heat);
+                }
+                self.events.push(Event::Shoot(id));
+                true
+            }
+            WeaponId::Harpoon => {
+                let targets = self.nearest_targets(px, py, def.range, id.count_at(level));
+                if targets.is_empty() {
+                    return false;
+                }
+                let speed = 540.0;
+                let pierce = 1 + level.saturating_sub(1) / 2;
+                for &index in &targets {
+                    let dx = self.enemies[index].x - px;
+                    let dy = self.enemies[index].y - py;
+                    let distance = dx.hypot(dy).max(1.0);
+                    let crit = self.rng.chance(crit_chance);
+                    self.bullets.push(Bullet {
+                        x: px,
+                        y: py,
+                        vx: dx / distance * speed,
+                        vy: dy / distance * speed,
+                        radius: 7.0,
+                        damage,
+                        crit,
+                        life: def.range / speed,
+                        weapon: id,
+                        pierce,
+                        skip_id: 0,
+                    });
+                    self.add_heat(def.heat);
+                }
+                self.events.push(Event::Shoot(id));
+                true
+            }
+            WeaponId::Drill => {
+                let radius = id.reach_at(level);
+                let mut targets = std::mem::take(&mut self.scratch);
+                targets.clear();
+                for (index, enemy) in self.enemies.iter().enumerate() {
+                    if !enemy.dead && (enemy.x - px).hypot(enemy.y - py) < radius + enemy.radius {
+                        targets.push(index);
+                    }
+                }
+                if targets.is_empty() {
+                    self.scratch = targets;
+                    return false;
+                }
+                self.events.push(Event::Pulse {
+                    x: px,
+                    y: py,
+                    radius,
+                });
+                for index in targets.iter().copied() {
+                    let dx = self.enemies[index].x - px;
+                    let dy = self.enemies[index].y - py;
+                    let distance = dx.hypot(dy).max(1.0);
+                    let crit = self.rng.chance(crit_chance);
+                    self.hit_enemy(index, damage, crit, dx / distance * 8.0, dy / distance * 8.0);
+                }
+                targets.clear();
+                self.scratch = targets;
+                self.add_heat(def.heat);
+                true
+            }
+            WeaponId::Molotov => {
+                let targets = self.nearest_targets(px, py, def.range, id.count_at(level));
+                if targets.is_empty() {
+                    return false;
+                }
+                for &index in &targets {
+                    let (tx, ty) = (self.enemies[index].x, self.enemies[index].y);
+                    self.lobs.push(Lob {
+                        x0: px,
+                        y0: py,
+                        x1: tx,
+                        y1: ty,
+                        t: 0.0,
+                        dur: 0.4,
+                        radius: 85.0,
+                        damage,
+                        crit_chance,
+                        weapon: id,
+                    });
+                    self.add_heat(def.heat);
+                }
+                true
+            }
+            WeaponId::Anvil => {
+                let Some(index) = self.nearest_target(px, py, def.range) else {
+                    return false;
+                };
+                let (tx, ty) = (self.enemies[index].x, self.enemies[index].y);
+                self.lobs.push(Lob {
+                    x0: px,
+                    y0: py,
+                    x1: tx,
+                    y1: ty,
+                    t: 0.0,
+                    dur: 0.7,
+                    radius: 140.0,
+                    damage,
+                    crit_chance,
+                    weapon: id,
+                });
+                self.add_heat(def.heat);
+                true
+            }
+            WeaponId::ArcWelder => {
+                let Some(first) = self.nearest_target(px, py, def.range) else {
+                    return false;
+                };
+                let jumps = id.count_at(level);
+                let mut chain: Vec<(usize, f32, f32)> = Vec::with_capacity(jumps as usize);
+                let mut hit: Vec<usize> = Vec::with_capacity(jumps as usize);
+                let mut last = first;
+                hit.push(first);
+                chain.push((first, px, py));
+                while (hit.len() as u8) < jumps {
+                    let (lx, ly) = (self.enemies[last].x, self.enemies[last].y);
+                    let mut next: Option<(f32, usize)> = None;
+                    for (index, enemy) in self.enemies.iter().enumerate() {
+                        if enemy.dead || hit.contains(&index) {
+                            continue;
+                        }
+                        let d = (enemy.x - lx).hypot(enemy.y - ly);
+                        if d < 170.0 + enemy.radius && next.map_or(true, |(best, _)| d < best) {
+                            next = Some((d, index));
+                        }
+                    }
+                    match next {
+                        Some((_, index)) => {
+                            hit.push(index);
+                            chain.push((index, lx, ly));
+                            last = index;
+                        }
+                        None => break,
+                    }
+                }
+                for &(index, from_x, from_y) in &chain {
+                    let (x, y) = (self.enemies[index].x, self.enemies[index].y);
+                    self.events.push(Event::Arc {
+                        x0: from_x,
+                        y0: from_y,
+                        x1: x,
+                        y1: y,
+                    });
+                    let dx = x - from_x;
+                    let dy = y - from_y;
+                    let distance = dx.hypot(dy).max(1.0);
+                    let crit = self.rng.chance(crit_chance);
+                    self.hit_enemy(index, damage, crit, dx / distance * 4.0, dy / distance * 4.0);
+                    self.add_heat(def.heat);
+                }
+                true
+            }
+            WeaponId::SteamCannon => {
+                let range = id.reach_at(level);
+                let facing = self.player.facing;
+                let (ux, uy) = match self.nearest_target(px, py, range * 1.4) {
+                    Some(index) => {
+                        let dx = self.enemies[index].x - px;
+                        let dy = self.enemies[index].y - py;
+                        let distance = dx.hypot(dy).max(1.0);
+                        (dx / distance, dy / distance)
+                    }
+                    None => facing,
+                };
+                let half = 0.8;
+                let angle = uy.atan2(ux);
+                let mut targets = std::mem::take(&mut self.scratch);
+                targets.clear();
+                for (index, enemy) in self.enemies.iter().enumerate() {
+                    if enemy.dead {
+                        continue;
+                    }
+                    let dx = enemy.x - px;
+                    let dy = enemy.y - py;
+                    let distance = dx.hypot(dy);
+                    if distance > range + enemy.radius {
+                        continue;
+                    }
+                    let mut delta = dy.atan2(dx) - angle;
+                    while delta > PI {
+                        delta -= TAU;
+                    }
+                    while delta < -PI {
+                        delta += TAU;
+                    }
+                    if delta.abs() < half + 0.15 || distance < enemy.radius + PLAYER_RADIUS {
+                        targets.push(index);
+                    }
+                }
+                if targets.is_empty() {
+                    self.scratch = targets;
+                    return false;
+                }
+                self.events.push(Event::Flame {
+                    x: px,
+                    y: py,
+                    angle,
+                    half,
+                    range,
+                });
+                for index in targets.iter().copied() {
+                    let dx = self.enemies[index].x - px;
+                    let dy = self.enemies[index].y - py;
+                    let distance = dx.hypot(dy).max(1.0);
+                    let crit = self.rng.chance(crit_chance);
+                    self.hit_enemy(index, damage, crit, dx / distance * 30.0, dy / distance * 30.0);
+                }
+                targets.clear();
+                self.scratch = targets;
+                self.add_heat(def.heat);
+                true
+            }
         }
     }
 
@@ -976,12 +1311,20 @@ impl Run {
                 continue;
             }
             let target = self.enemies.iter().position(|enemy| {
-                !enemy.dead && (enemy.x - bullet.x).hypot(enemy.y - bullet.y) < enemy.radius + bullet.radius
+                !enemy.dead
+                    && enemy.id != bullet.skip_id
+                    && (enemy.x - bullet.x).hypot(enemy.y - bullet.y) < enemy.radius + bullet.radius
             });
             if let Some(index) = target {
                 let speed = bullet.vx.hypot(bullet.vy).max(1.0);
                 let (kx, ky) = (bullet.vx / speed * 6.0, bullet.vy / speed * 6.0);
-                self.bullets[n].life = 0.0;
+                let id = self.enemies[index].id;
+                if self.bullets[n].pierce == 0 {
+                    self.bullets[n].life = 0.0;
+                } else {
+                    self.bullets[n].pierce -= 1;
+                }
+                self.bullets[n].skip_id = id;
                 self.hit_enemy(index, bullet.damage, bullet.crit, kx, ky);
             }
         }
@@ -992,6 +1335,37 @@ impl Run {
                 && bullet.y > 0.0
                 && bullet.y < ARENA_H
         });
+    }
+
+    fn update_lobs(&mut self) {
+        for lob in &mut self.lobs {
+            lob.t += DT;
+        }
+        for index in 0..self.lobs.len() {
+            let lob = self.lobs[index];
+            if lob.t < lob.dur {
+                continue;
+            }
+            let (x, y, radius) = (lob.x1, lob.y1, lob.radius);
+            self.events.push(Event::Blast { x, y, radius });
+            let mut targets = std::mem::take(&mut self.scratch);
+            targets.clear();
+            for (i, enemy) in self.enemies.iter().enumerate() {
+                if !enemy.dead && (enemy.x - x).hypot(enemy.y - y) < radius + enemy.radius {
+                    targets.push(i);
+                }
+            }
+            for i in targets.iter().copied() {
+                let dx = self.enemies[i].x - x;
+                let dy = self.enemies[i].y - y;
+                let distance = dx.hypot(dy).max(1.0);
+                let crit = self.rng.chance(lob.crit_chance);
+                self.hit_enemy(i, lob.damage, crit, dx / distance * 30.0, dy / distance * 30.0);
+            }
+            targets.clear();
+            self.scratch = targets;
+        }
+        self.lobs.retain(|lob| lob.t < lob.dur);
     }
 
     fn touch_player(&mut self) {

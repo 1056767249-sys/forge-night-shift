@@ -20,6 +20,7 @@ mod fx;
 mod gfx;
 mod input;
 mod sprites;
+mod weapon_art;
 
 use audio::{Audio, Sfx};
 use forge_core::save::SaveData;

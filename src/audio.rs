@@ -135,8 +135,17 @@ pub fn sfx_for(event: &Event) -> Option<(Sfx, f32)> {
         Event::Shoot(WeaponId::Torch) => (Sfx::Beam, 0.4),
         Event::Shoot(WeaponId::Flamer) => (Sfx::Flame, 0.4),
         Event::Shoot(WeaponId::Rail) => (Sfx::Rail, 0.7),
+        Event::Shoot(WeaponId::Wrench) => (Sfx::Saw, 0.42),
+        Event::Shoot(WeaponId::Nailgun) => (Sfx::Shoot, 0.42),
+        Event::Shoot(WeaponId::Harpoon) => (Sfx::Rail, 0.55),
+        Event::Shoot(WeaponId::Drill) => (Sfx::Saw, 0.34),
+        Event::Shoot(WeaponId::SteamCannon) => (Sfx::Flame, 0.42),
         Event::Shoot(_) => (Sfx::Saw, 0.3),
         Event::Slam { .. } => (Sfx::Slam, 0.8),
+        Event::Swing { .. } => (Sfx::Saw, 0.4),
+        Event::Blast { radius, .. } => (Sfx::Slam, if *radius > 100.0 { 0.9 } else { 0.62 }),
+        Event::Arc { .. } => (Sfx::Beam, 0.42),
+        Event::Pulse { .. } => (Sfx::Saw, 0.36),
         Event::Beam { width, .. } => {
             if *width > 16.0 {
                 (Sfx::Rail, 0.7)

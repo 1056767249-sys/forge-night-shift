@@ -30,17 +30,18 @@ pub fn wave_def(wave: u32) -> WaveDef {
         return WaveDef {
             timed: false,
             duration: 0.0,
-            budget: 60.0,
-            interval: 2.6,
+            budget: 90.0,
+            interval: 2.0,
             boss: true,
         };
     }
     let w = wave as f32;
     WaveDef {
         timed: true,
-        duration: 45.0 + 6.0 * w,
-        budget: 12.0 + 8.0 * w + 0.4 * w * w,
-        interval: (1.15 - 0.045 * w).max(0.22),
+        // Brotato-length waves: shorter and denser, so the arena never idles.
+        duration: 24.0 + 3.0 * w,
+        budget: 14.0 + 10.0 * w + 0.75 * w * w,
+        interval: (0.95 - 0.035 * w).max(0.2),
         boss: false,
     }
 }
@@ -55,8 +56,8 @@ pub struct Scale {
 pub fn scale(wave: u32) -> Scale {
     let w = (wave.clamp(1, LAST_WAVE) - 1) as f32;
     Scale {
-        hp: 1.0 + 0.15 * w + 0.01 * w * w,
-        touch: 1.0 + 0.06 * w,
+        hp: 1.0 + 0.18 * w + 0.012 * w * w,
+        touch: 1.0 + 0.08 * w,
         drop: 1.0 + 0.05 * w,
     }
 }
@@ -137,9 +138,13 @@ mod tests {
     }
 
     #[test]
-    fn a_run_takes_half_an_hour_of_waves() {
+    fn a_run_is_a_quarter_hour_of_short_intense_waves() {
         let seconds: f32 = (1..LAST_WAVE).map(|wave| wave_def(wave).duration).sum();
-        assert!(seconds >= 30.0 * 60.0, "{seconds} seconds of waves");
+        assert!(
+            seconds >= 15.0 * 60.0 && seconds <= 25.0 * 60.0,
+            "{seconds} seconds of waves"
+        );
+        assert!(wave_def(1).duration <= 35.0, "the first wave stays short");
     }
 
     #[test]

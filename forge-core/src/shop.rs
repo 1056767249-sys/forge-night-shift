@@ -85,6 +85,7 @@ pub fn roll_offers(
     wave: u32,
     meta: &Meta,
     build: &Build,
+    weapons: &[WeaponInst],
 ) -> Vec<Offer> {
     let pool: Vec<WeaponId> = WEAPONS
         .into_iter()
@@ -93,8 +94,25 @@ pub fn roll_offers(
     let top_level = (1 + wave / 6).min(4);
     let mut offers = Vec::with_capacity(4);
     for _ in 0..3 {
-        let id = rng.pick(&pool).copied().unwrap_or(WeaponId::Hammer);
-        let level = 1 + rng.below(top_level) as u8;
+        // Often stock a copy of something the robot already carries, at the
+        // exact level it holds, so the shelf keeps feeding merges.
+        let mergeable: Vec<WeaponInst> = weapons
+            .iter()
+            .copied()
+            .filter(|owned| owned.level < MAX_WEAPON_LEVEL && meta.weapon_available(owned.id))
+            .collect();
+        let owned = if !mergeable.is_empty() && rng.chance(0.45) {
+            rng.pick(&mergeable).copied()
+        } else {
+            None
+        };
+        let (id, level) = match owned {
+            Some(owned) => (owned.id, owned.level),
+            None => {
+                let id = rng.pick(&pool).copied().unwrap_or(WeaponId::Hammer);
+                (id, 1 + rng.below(top_level) as u8)
+            }
+        };
         offers.push(Offer {
             kind: OfferKind::Weapon(id, level),
             price: weapon_price(id, level, wave),
@@ -112,9 +130,15 @@ pub fn roll_offers(
 }
 
 impl ShopState {
-    pub fn new(rng: &mut Rng, wave: u32, meta: &Meta, build: &Build) -> ShopState {
+    pub fn new(
+        rng: &mut Rng,
+        wave: u32,
+        meta: &Meta,
+        build: &Build,
+        weapons: &[WeaponInst],
+    ) -> ShopState {
         ShopState {
-            offers: roll_offers(rng, wave, meta, build),
+            offers: roll_offers(rng, wave, meta, build, weapons),
             rerolls: 0,
             repaired: false,
         }
@@ -194,6 +218,7 @@ impl ShopState {
         wave: u32,
         meta: &Meta,
         build: &Build,
+        weapons: &[WeaponInst],
         materials: &mut i32,
     ) -> bool {
         let cost = self.reroll_price(wave);
@@ -202,7 +227,7 @@ impl ShopState {
         }
         *materials -= cost;
         self.rerolls += 1;
-        self.offers = roll_offers(rng, wave, meta, build);
+        self.offers = roll_offers(rng, wave, meta, build, weapons);
         true
     }
 
@@ -255,7 +280,7 @@ mod tests {
         let mut rng = Rng::new(11);
         let meta = Meta::default();
         for wave in 1..=20 {
-            let offers = roll_offers(&mut rng, wave, &meta, &Build::default());
+            let offers = roll_offers(&mut rng, wave, &meta, &Build::default(), &[]);
             assert_eq!(offers.len(), 4);
             assert_eq!(
                 offers.iter().filter(|o| matches!(o.kind, OfferKind::Weapon(..))).count(),
@@ -280,7 +305,7 @@ mod tests {
         let mut rng = Rng::new(5);
         let meta = Meta::default();
         for wave in 1..=20 {
-            for offer in roll_offers(&mut rng, wave, &meta, &Build::default()) {
+            for offer in roll_offers(&mut rng, wave, &meta, &Build::default(), &[]) {
                 if let OfferKind::Weapon(id, _) = offer.kind {
                     assert!(id != WeaponId::Rail && id != WeaponId::Saw);
                 }
@@ -380,17 +405,36 @@ mod tests {
         let mut rng = Rng::new(9);
         let meta = Meta::default();
         let build = Build::default();
-        let mut shop = ShopState::new(&mut rng, 3, &meta, &build);
+        let mut shop = ShopState::new(&mut rng, 3, &meta, &build, &[]);
         let mut materials = 100;
         let first = shop.reroll_price(3);
         let before = shop.offers.clone();
-        assert!(shop.reroll(&mut rng, 3, &meta, &build, &mut materials));
+        assert!(shop.reroll(&mut rng, 3, &meta, &build, &[], &mut materials));
         assert_eq!(materials, 100 - first);
         assert!(shop.reroll_price(3) > first);
         assert_ne!(shop.offers, before);
         materials = 0;
-        assert!(!shop.reroll(&mut rng, 3, &meta, &build, &mut materials));
+        assert!(!shop.reroll(&mut rng, 3, &meta, &build, &[], &mut materials));
         assert_eq!(materials, 0);
+    }
+
+    #[test]
+    fn the_shelf_stocks_copies_to_merge() {
+        let mut rng = Rng::new(21);
+        let meta = Meta::default();
+        let build = Build::default();
+        let weapons = vec![WeaponInst::new(WeaponId::Hammer, 2)];
+        let mut copies = 0;
+        for wave in 1..=20 {
+            for offer in roll_offers(&mut rng, wave, &meta, &build, &weapons) {
+                if let OfferKind::Weapon(id, level) = offer.kind {
+                    if id == WeaponId::Hammer && level == 2 {
+                        copies += 1;
+                    }
+                }
+            }
+        }
+        assert!(copies > 0, "the shelf should stock merge copies sometimes");
     }
 
     #[test]

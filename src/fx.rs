@@ -61,6 +61,18 @@ struct Note {
     color: Color,
 }
 
+/// The bright arc a swinging tool (wrench, saw) sweeps through the air.
+struct Slash {
+    x: f32,
+    y: f32,
+    angle: f32,
+    half: f32,
+    range: f32,
+    life: f32,
+    max: f32,
+    color: Color,
+}
+
 pub struct Fx {
     pub time: f32,
     shake: f32,
@@ -70,6 +82,7 @@ pub struct Fx {
     rings: Vec<Ring>,
     beams: Vec<Beam>,
     flames: Vec<Flame>,
+    slashes: Vec<Slash>,
     notes: Vec<Note>,
     seed: u32,
 }
@@ -99,6 +112,7 @@ impl Fx {
             rings: Vec::new(),
             beams: Vec::new(),
             flames: Vec::new(),
+            slashes: Vec::new(),
             notes: Vec::new(),
             seed: 0x9E37_79B9,
         }
@@ -148,6 +162,75 @@ impl Fx {
                 });
                 self.burst(x, y, 10, 220.0, 0.3, 3.0, rgb(0xFFB35C), true);
                 self.shake = self.shake.max(3.5);
+            }
+            Event::Swing { x, y, angle, half, range } => {
+                self.slashes.push(Slash {
+                    x,
+                    y,
+                    angle,
+                    half,
+                    range,
+                    life: 0.16,
+                    max: 0.16,
+                    color: rgb(0xFFE08A),
+                });
+                let (tx, ty) = (x + angle.cos() * range * 0.85, y + angle.sin() * range * 0.85);
+                self.burst(tx, ty, 4, 160.0, 0.2, 2.6, rgb(0xFFE08A), true);
+                self.shake = self.shake.max(1.2);
+            }
+            Event::Blast { x, y, radius } => {
+                let flicker = if radius > 100.0 { rgb(0xFFD166) } else { rgb(0xFF8A3C) };
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: radius * 0.2,
+                    r1: radius,
+                    life: 0.28,
+                    max: 0.28,
+                    thick: 14.0,
+                    color: flicker,
+                });
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: radius * 0.1,
+                    r1: radius * 0.7,
+                    life: 0.2,
+                    max: 0.2,
+                    thick: 8.0,
+                    color: rgb(0xFFFFFF),
+                });
+                let count = ((radius / 4.5) as usize).clamp(10, 30);
+                self.burst(x, y, count, 240.0, 0.42, 4.2, flicker, true);
+                self.burst(x, y, count / 2, 130.0, 0.55, 4.5, rgb(0x5A3A2A), false);
+                self.shake = self.shake.max((radius * 0.055).clamp(3.0, 8.0));
+            }
+            Event::Arc { x0, y0, x1, y1 } => {
+                self.beams.push(Beam {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    width: 5.5,
+                    life: 0.11,
+                    max: 0.11,
+                    color: rgb(0x9BE7FF),
+                });
+                self.burst(x1, y1, 3, 150.0, 0.16, 2.2, rgb(0xBFE6FF), true);
+            }
+            Event::Pulse { x, y, radius } => {
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: 12.0,
+                    r1: radius,
+                    life: 0.22,
+                    max: 0.22,
+                    thick: 10.0,
+                    color: rgb(0xFFD166),
+                });
+                self.burst(x, y, 8, 190.0, 0.24, 3.0, rgb(0xFFE08A), true);
+                self.shake = self.shake.max(1.6);
             }
             Event::Beam { x0, y0, x1, y1, width } => {
                 let color = if width > 16.0 { rgb(0x9BE7FF) } else { rgb(0xFFE08A) };
@@ -273,6 +356,10 @@ impl Fx {
             flame.life -= dt;
         }
         self.flames.retain(|flame| flame.life > 0.0);
+        for slash in self.slashes.iter_mut() {
+            slash.life -= dt;
+        }
+        self.slashes.retain(|slash| slash.life > 0.0);
         for note in self.notes.iter_mut() {
             note.y -= 26.0 * dt;
             note.life -= dt;
@@ -313,6 +400,31 @@ impl Fx {
 
         // Single additive pass for every light source.
         gfx::additive(|| {
+            for slash in &self.slashes {
+                let alpha = slash.life / slash.max;
+                let sweep = (1.0 - alpha).clamp(0.0, 1.0);
+                let center = slash.angle.to_degrees();
+                let half = (slash.half.to_degrees() * (0.55 + 0.45 * sweep)).max(4.0);
+                let reach = slash.range * (0.82 + 0.18 * sweep);
+                gfx::ring(
+                    slash.x,
+                    slash.y,
+                    reach * 0.55,
+                    reach,
+                    center - half,
+                    center + half,
+                    gfx::fade(slash.color, 0.75 * alpha),
+                );
+                gfx::ring(
+                    slash.x,
+                    slash.y,
+                    reach * 0.92,
+                    reach,
+                    center - half,
+                    center + half,
+                    gfx::fade(rgb(0xFFFFFF), 0.7 * alpha),
+                );
+            }
             for flame in &self.flames {
                 let alpha = flame.life / flame.max;
                 for step in 1..=4 {

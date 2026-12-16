@@ -9,11 +9,11 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 - **Vent with A** once the gauge is at least a quarter full. A shockwave blasts and knocks back everything around you and wipes out enemy shots; then your weapons overdrive, firing faster and harder. The hotter the gauge, the wider the blast and the longer the overdrive.
 - **Do not let the gauge fill.** A full gauge jams every weapon while it drains, and you cannot vent until it clears.
 - **Gather scrap** from melted slag. After each wave you pick one free upgrade, then spend scrap in the supply room.
-- Clear 19 waves, then the Furnace Heart. A run takes half an hour or more.
+- Clear 19 short, crowded waves, then the Furnace Heart. A run takes about a quarter of an hour.
 
 ## What is in the game
 
-- **Six weapons**, all six can be carried at once, and each goes up to level 5: forge hammer, rivet gun, welding torch, flamethrower, railgun and saw blades. Buying a weapon of the same kind and level as one you carry merges the two and raises its level.
+- **Fourteen weapons**, six carried at once and each going up to level 5. They hover around the robot and aim at the nearest slag by themselves: forge hammer, rivet gun, welding torch, flamethrower, railgun, saw blades, pipe wrench, nail gun, harpoon gun, drill, slag flask, arc welder, drop anvil and steam cannon. The supply room often stocks a copy of something you carry; buying a weapon of the same kind and level merges the two and raises its level.
 - **Eight kinds of slag and a boss.** Cinders and sparks are quick, brutes and plated slag are tough, molten blobs spit from a distance, splitters burst into sparks, and ember keepers heal the slag around them. The Furnace Heart changes its attack twice as it weakens.
 - **Twelve upgrades**: plating, self-repair, power, feed rate, lucky strikes, slag guard, servos, magnet, coolant, insulation, blast valve and scrap yield.
 - **Supply room between waves**: three weapons and one upgrade on the shelf, a reroll that gets dearer each time, and one patch-up per visit.

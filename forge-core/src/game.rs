@@ -312,7 +312,7 @@ impl Game {
                         );
                         let meta = self.meta;
                         let build = carry.build;
-                        if shop.reroll(&mut rng, wave, &meta, &build, &mut carry.materials) {
+                        if shop.reroll(&mut rng, wave, &meta, &build, &carry.weapons, &mut carry.materials) {
                             Ok(Event::Purchased)
                         } else {
                             Err(BuyError::NotEnough)
@@ -387,8 +387,11 @@ impl Game {
     fn enter_shop(&mut self) {
         let wave = self.next_wave;
         let mut rng = Rng::new(self.seed ^ 0x5A5A_0000_0000_0000 ^ wave as u64);
-        let build = self.carry.as_ref().map_or(Build::default(), |carry| carry.build);
-        self.shop = Some(ShopState::new(&mut rng, wave, &self.meta, &build));
+        let (build, weapons) = self.carry.as_ref().map_or(
+            (Build::default(), Vec::new()),
+            |carry| (carry.build, carry.weapons.clone()),
+        );
+        self.shop = Some(ShopState::new(&mut rng, wave, &self.meta, &build, &weapons));
         self.phase = Phase::Shop;
         self.cursor = 0;
         self.snapshot(true);

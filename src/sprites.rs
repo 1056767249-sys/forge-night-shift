@@ -7,8 +7,9 @@
 //! looks are richer and the handheld does far less work.
 
 use crate::gfx::{rgb, v};
+use crate::weapon_art::WEAPON_SPRITES;
 use forge_core::EnemyKind;
-use raylib_sys::{self as ffi, Color};
+use raylib_sys::{self as ffi, Color, Rectangle, Vector2};
 use std::cell::OnceCell;
 
 /// A sprite's grid: palette + one string per row, '.' is transparent.
@@ -377,6 +378,7 @@ struct Cache {
     splitter: ffi::Texture2D,
     ember: ffi::Texture2D,
     boss: ffi::Texture2D,
+    weapons: [ffi::Texture2D; WEAPON_SPRITES.len()],
 }
 
 thread_local! {
@@ -421,7 +423,11 @@ fn texture(def: &SpriteDef) -> ffi::Texture2D {
             splitter: rasterise(&SPRITE_SPLITTER),
             ember: rasterise(&SPRITE_EMBER),
             boss: rasterise(&SPRITE_BOSS),
+            weapons: std::array::from_fn(|i| rasterise(WEAPON_SPRITES[i])),
         });
+        if let Some(i) = WEAPON_SPRITES.iter().position(|w| std::ptr::eq(*w, def)) {
+            return c.weapons[i];
+        }
         if std::ptr::eq(def, &SPRITE_PLAYER) { c.player }
         else if std::ptr::eq(def, &SPRITE_CINDER) { c.cinder }
         else if std::ptr::eq(def, &SPRITE_SPARK) { c.spark }
@@ -433,6 +439,19 @@ fn texture(def: &SpriteDef) -> ffi::Texture2D {
         else if std::ptr::eq(def, &SPRITE_BOSS) { c.boss }
         else { c.slag }
     })
+}
+
+/// Draws a sprite centred on (x, y), turned `degrees` clockwise around its
+/// centre, at the given world diameter. Weapon icons use this to hover and
+/// aim around the robot.
+pub fn draw_rot(def: &SpriteDef, x: f32, y: f32, diameter: f32, degrees: f32, tint: Color) {
+    if diameter <= 0.0 { return; }
+    let tex = texture(def);
+    let n = def.n as f32;
+    let source = Rectangle { x: 0.0, y: 0.0, width: n, height: n };
+    let dest = Rectangle { x, y, width: diameter, height: diameter };
+    let origin = Vector2 { x: diameter / 2.0, y: diameter / 2.0 };
+    unsafe { ffi::DrawTexturePro(tex, source, dest, origin, degrees, tint) };
 }
 
 /// Draws a sprite centred on (x, y) with the given world diameter, tinted.

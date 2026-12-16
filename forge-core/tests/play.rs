@@ -269,10 +269,17 @@ fn a_strong_robot_can_melt_the_furnace_heart() {
         hp: build.max_hp(40.0),
         materials: 0,
         build,
-        weapons: forge_core::content::WEAPONS
-            .iter()
-            .map(|id| WeaponInst::new(*id, 3))
-            .collect(),
+        weapons: [
+            WeaponId::Hammer,
+            WeaponId::Nailgun,
+            WeaponId::Harpoon,
+            WeaponId::Wrench,
+            WeaponId::Molotov,
+            WeaponId::ArcWelder,
+        ]
+        .into_iter()
+        .map(|id| WeaponInst::new(id, 3))
+        .collect(),
     };
     let mut run = Run::new(31337, LAST_WAVE, Character::Apprentice, carry);
     let mut boss_seen = false;
@@ -291,6 +298,25 @@ fn a_strong_robot_can_melt_the_furnace_heart() {
     assert!(boss_seen);
     assert_eq!(run.state, RunState::Victory, "state {:?}", run.state);
     assert!(run.enemies.is_empty());
+}
+
+#[test]
+fn every_weapon_can_fire_and_melt_slag() {
+    for id in forge_core::content::WEAPONS {
+        let mut build = Build::default();
+        build.add(Stat::Damage, 4);
+        let carry = Carry {
+            hp: 1000.0,
+            materials: 0,
+            build,
+            weapons: vec![WeaponInst::new(id, 2)],
+        };
+        let mut run = Run::new(9, 4, Character::Apprentice, carry);
+        for _ in 0..60 * 20 {
+            run.step(bot_wave_input(&run));
+        }
+        assert!(run.kills > 0, "{id:?} never melted a single slag");
+    }
 }
 
 #[test]

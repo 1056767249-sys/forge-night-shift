@@ -4,6 +4,7 @@
 use crate::fx::{enemy_colors, Fx};
 use crate::gfx::{self, rgb, Align, View, H, W};
 use crate::sprites;
+use crate::weapon_art;
 use forge_core::content::{
     Rarity, WeaponId, ARENA_H, ARENA_W, CHARACTERS, LAST_WAVE, MAX_WEAPONS, MAX_WEAPON_LEVEL,
     PLAYER_RADIUS, UNLOCKS,
@@ -15,7 +16,7 @@ use forge_core::sim::{Enemy, Run};
 use forge_core::text::{tr, Key, Lang};
 use raylib_sys::{self as ffi, Camera2D, Color};
 use std::cell::OnceCell;
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 const PANEL: u32 = 0x241D19;
 const PANEL_HI: u32 = 0x332A24;
@@ -95,10 +96,16 @@ fn world(game: &Game, fx: &Fx, view: View) {
         enemy_shape(enemy, fx.time);
     }
     player_shape(run, fx.time);
-    saws(run);
+    weapon_ring(run, fx.time);
+    lobs(run);
     for bullet in &run.bullets {
         let speed = bullet.vx.hypot(bullet.vy).max(1.0);
-        let color = if bullet.crit { rgb(0xFFFFFF) } else { rgb(GOLD) };
+        let color = match (bullet.crit, bullet.weapon) {
+            (true, _) => rgb(0xFFFFFF),
+            (_, WeaponId::Harpoon) => rgb(0xFF9A6B),
+            (_, WeaponId::Nailgun) => rgb(0xFFE08A),
+            _ => rgb(GOLD),
+        };
         gfx::line(
             bullet.x - bullet.vx / speed * 16.0,
             bullet.y - bullet.vy / speed * 16.0,
@@ -282,19 +289,177 @@ fn player_shape(run: &Run, time: f32) {
     }
 }
 
-fn saws(run: &Run) {
-    if run.player.heat.is_jammed() {
+/// One hovering weapon's placement for this frame.
+#[derive(Clone, Copy)]
+struct Hover {
+    id: WeaponId,
+    x: f32,
+    y: f32,
+    rot: f32,
+    size: f32,
+    glow: f32,
+    dim: bool,
+}
+
+/// How far from the robot's middle a hovering weapon floats, in world units.
+/// Hand tools hug the body; guns and thrown gear sit a little further out.
+fn hover_radius(id: WeaponId) -> f32 {
+    match id {
+        WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw => 38.0,
+        WeaponId::Torch | WeaponId::Flamer | WeaponId::Nailgun | WeaponId::Rivet
+        | WeaponId::SteamCannon | WeaponId::ArcWelder => 47.0,
+        WeaponId::Rail | WeaponId::Harpoon | WeaponId::Molotov | WeaponId::Anvil => 54.0,
+    }
+}
+
+fn is_melee(id: WeaponId) -> bool {
+    matches!(id, WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw)
+}
+
+/// Unit direction from (px, py) to the closest live slag within `max_range`.
+fn aim_at(run: &Run, px: f32, py: f32, max_range: f32) -> Option<(f32, f32)> {
+    let mut best: Option<(f32, f32, f32)> = None;
+    for enemy in &run.enemies {
+        if enemy.dead {
+            continue;
+        }
+        let (dx, dy) = (enemy.x - px, enemy.y - py);
+        let distance = dx.hypot(dy) - enemy.radius;
+        if distance > max_range {
+            continue;
+        }
+        if best.map_or(true, |(nearest, _, _)| distance < nearest) {
+            best = Some((distance, dx, dy));
+        }
+    }
+    best.map(|(_, dx, dy)| {
+        let length = dx.hypot(dy).max(1.0);
+        (dx / length, dy / length)
+    })
+}
+
+/// The weapons the robot carries, floating around it like little sparks
+/// hover off a welder: melee tools hug the body and lunge at a target, guns
+/// and thrown gear kick back and swing round to aim. Saws keep their own
+/// wider orbit, where their teeth actually bite.
+fn weapon_ring(run: &Run, time: f32) {
+    let player = &run.player;
+    let weapons = &player.weapons;
+    if weapons.is_empty() {
         return;
     }
-    for weapon in run.player.weapons.iter().filter(|weapon| weapon.id == WeaponId::Saw) {
-        let count = weapon.id.count_at(weapon.level);
-        let reach = weapon.id.reach_at(weapon.level);
-        for n in 0..count {
-            let angle = run.orbit + TAU * n as f32 / count as f32;
-            let (x, y) = (run.player.x + angle.cos() * reach, run.player.y + angle.sin() * reach);
-            gfx::poly(x, y, 8, 15.0, run.orbit * 300.0, rgb(0xC9D3DD));
-            gfx::circle(x, y, 5.0, rgb(0x2B3036));
+    let (px, py) = (player.x, player.y);
+    let count = weapons.len().max(1);
+    let jammed = player.heat.is_jammed();
+    let mut hovers = [Hover { id: WeaponId::Hammer, x: 0.0, y: 0.0, rot: 0.0, size: 0.0, glow: 0.0, dim: true }; 32];
+    let mut placed = 0;
+
+    for (index, weapon) in weapons.iter().enumerate() {
+        let def = weapon.id.def();
+        let size = 27.0 + weapon.level as f32 * 1.2;
+        if weapon.id == WeaponId::Saw {
+            let blades = weapon.id.count_at(weapon.level);
+            let reach = weapon.id.reach_at(weapon.level);
+            for n in 0..blades {
+                if placed >= hovers.len() {
+                    break;
+                }
+                let angle = run.orbit + TAU * n as f32 / blades as f32;
+                hovers[placed] = Hover {
+                    id: weapon.id,
+                    x: px + angle.cos() * reach,
+                    y: py + angle.sin() * reach,
+                    rot: (run.orbit * 260.0).to_degrees() + n as f32 * 37.0,
+                    size: 29.0 + weapon.level as f32,
+                    glow: 0.15,
+                    dim: jammed,
+                };
+                placed += 1;
+            }
+            continue;
         }
+        if placed >= hovers.len() {
+            break;
+        }
+        // Slow drift around the robot plus a private hover bob per weapon.
+        let slot = TAU * index as f32 / count as f32;
+        let drift = slot + 0.20 * (time * 0.7 + index as f32 * 0.9).sin();
+        let base_r = hover_radius(weapon.id) + 2.5 * (time * 2.2 + index as f32 * 1.3).sin();
+        let aim = if jammed { None } else { aim_at(run, px, py, def.range.max(260.0)) };
+        // Each weapon keeps its own place on the ring, so two guns aiming at
+        // the same slag never stack on top of each other; only the facing
+        // turns to track the target.
+        let (rx, ry) = (drift.cos(), drift.sin());
+        let (ux, uy) = aim.unwrap_or((rx, ry));
+        // How much of the last shot is still "kicking" (1 at the shot, 0 by ready).
+        let kick = if def.cooldown > 0.0 {
+            (weapon.cd / def.cooldown).clamp(0.0, 1.0).powi(3)
+        } else {
+            0.0
+        };
+        let (radius, rot) = if is_melee(weapon.id) {
+            let wobble = (time * 9.0 + index as f32 * 1.9).sin() * 7.0;
+            (base_r + kick * 13.0, uy.atan2(ux).to_degrees() + wobble)
+        } else {
+            let scan = if aim.is_some() { 0.0 } else { (time * 1.8 + index as f32).sin() * 10.0 };
+            (base_r - kick * 7.0, uy.atan2(ux).to_degrees() + scan)
+        };
+        hovers[placed] = Hover {
+            id: weapon.id,
+            x: px + rx * radius,
+            y: py + ry * radius,
+            rot,
+            size,
+            glow: 0.10 + 0.22 * kick,
+            dim: jammed,
+        };
+        placed += 1;
+    }
+
+    // Soft underglow, batched into one additive pass, then the icons on top.
+    let active = &hovers[..placed];
+    gfx::additive(|| {
+        for hover in active {
+            if !hover.dim {
+                gfx::glow(hover.x, hover.y, hover.size * 0.82, gfx::fade(rgb(0xFFB35C), hover.glow));
+            }
+        }
+    });
+    for hover in active {
+        let tint = if hover.dim { rgb(0x6E645E) } else { rgb(0xFFFFFF) };
+        sprites::draw_rot(weapon_art::sprite(hover.id), hover.x, hover.y, hover.size, hover.rot, tint);
+    }
+}
+
+/// Thrown gear in flight: a flask or anvil arcs toward its target while a
+/// ring on the floor marks the blast it is about to make.
+fn lobs(run: &Run) {
+    for lob in &run.lobs {
+        let p = (lob.t / lob.dur).clamp(0.0, 1.0);
+        let x = lob.x0 + (lob.x1 - lob.x0) * p;
+        let y = lob.y0 + (lob.y1 - lob.y0) * p;
+        let distance = (lob.x1 - lob.x0).hypot(lob.y1 - lob.y0);
+        let lift = (p * PI).sin() * (34.0 + distance * 0.2);
+        let hot = if lob.weapon == WeaponId::Molotov { rgb(0xFF7A2F) } else { rgb(0xFFD166) };
+        gfx::ring(
+            lob.x1,
+            lob.y1,
+            lob.radius * (1.0 - 0.22 * p),
+            lob.radius,
+            0.0,
+            360.0,
+            gfx::fade(hot, 0.14 + 0.34 * p),
+        );
+        gfx::ellipse(x, y, 9.0 - 3.0 * p, 3.5, gfx::fade(rgb(0x000000), 0.35));
+        sprites::draw_rot(
+            weapon_art::sprite(lob.weapon),
+            x,
+            y - lift,
+            26.0 + lob.radius * 0.04,
+            p * 520.0,
+            rgb(0xFFFFFF),
+        );
+        gfx::additive(|| gfx::glow(x, y - lift, 18.0, gfx::fade(hot, 0.25)));
     }
 }
 
@@ -404,41 +569,11 @@ fn scrap(amount: i32, x: f32, y: f32, size: f32) {
     gfx::text_outlined(&amount.to_string(), x + size + 2.0, y, size, rgb(TEXT), rgb(INK), 1.5, Align::Left);
 }
 
+/// Draws a weapon's cute pixel icon centred on (cx, cy); `s` scales it and
+/// `color`'s alpha lets the shop dim what the robot cannot afford.
 fn weapon_icon(id: WeaponId, cx: f32, cy: f32, s: f32, color: Color) {
-    match id {
-        WeaponId::Hammer => {
-            gfx::line(cx - 6.0 * s, cy + 8.0 * s, cx + 1.0 * s, cy - 2.0 * s, 2.5 * s, color);
-            gfx::rect(cx - 3.0 * s, cy - 9.0 * s, 12.0 * s, 7.0 * s, color);
-        }
-        WeaponId::Rivet => {
-            gfx::rect(cx - 8.0 * s, cy - 4.0 * s, 10.0 * s, 6.0 * s, color);
-            gfx::rect(cx - 8.0 * s, cy + 1.0 * s, 4.0 * s, 6.0 * s, color);
-            gfx::line(cx + 2.0 * s, cy - 1.0 * s, cx + 9.0 * s, cy - 1.0 * s, 2.5 * s, color);
-        }
-        WeaponId::Torch => {
-            gfx::line(cx - 8.0 * s, cy + 6.0 * s, cx + 2.0 * s, cy - 3.0 * s, 3.0 * s, color);
-            gfx::circle(cx + 5.0 * s, cy - 5.5 * s, 3.5 * s, rgb(GOLD));
-        }
-        WeaponId::Flamer => {
-            gfx::rect(cx - 9.0 * s, cy - 3.0 * s, 7.0 * s, 6.0 * s, color);
-            gfx::tri((cx - 2.0 * s, cy - 3.0 * s), (cx - 2.0 * s, cy + 3.0 * s), (cx + 10.0 * s, cy - 8.0 * s), color);
-            gfx::tri(
-                (cx - 2.0 * s, cy + 3.0 * s),
-                (cx + 10.0 * s, cy + 8.0 * s),
-                (cx + 10.0 * s, cy - 8.0 * s),
-                gfx::fade(color, 0.55),
-            );
-        }
-        WeaponId::Rail => {
-            gfx::rect(cx - 9.0 * s, cy - 4.0 * s, 5.0 * s, 8.0 * s, color);
-            gfx::line(cx - 4.0 * s, cy - 2.5 * s, cx + 10.0 * s, cy - 2.5 * s, 2.0 * s, color);
-            gfx::line(cx - 4.0 * s, cy + 2.5 * s, cx + 10.0 * s, cy + 2.5 * s, 2.0 * s, color);
-        }
-        WeaponId::Saw => {
-            gfx::poly(cx, cy, 8, 9.0 * s, 22.5, color);
-            gfx::circle(cx, cy, 3.5 * s, rgb(PANEL));
-        }
-    }
+    let tint = Color { r: 255, g: 255, b: 255, a: color.a };
+    sprites::draw_rot(weapon_art::sprite(id), cx, cy, 22.0 * s, 0.0, tint);
 }
 
 // ---- Menus -------------------------------------------------------------

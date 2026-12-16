@@ -6,7 +6,7 @@ pub const DT: f32 = 1.0 / 60.0;
 pub const ARENA_W: f32 = 1600.0;
 pub const ARENA_H: f32 = 1200.0;
 pub const MAX_WEAPONS: usize = 6;
-pub const MAX_ENEMIES: usize = 110;
+pub const MAX_ENEMIES: usize = 140;
 pub const MAX_WEAPON_LEVEL: u8 = 5;
 pub const LAST_WAVE: u32 = 20;
 pub const PLAYER_RADIUS: f32 = 13.0;
@@ -71,15 +71,31 @@ pub enum WeaponId {
     Flamer,
     Rail,
     Saw,
+    Wrench,
+    Nailgun,
+    Harpoon,
+    Drill,
+    Molotov,
+    ArcWelder,
+    Anvil,
+    SteamCannon,
 }
 
-pub const WEAPONS: [WeaponId; 6] = [
+pub const WEAPONS: [WeaponId; 14] = [
     WeaponId::Hammer,
     WeaponId::Rivet,
     WeaponId::Torch,
     WeaponId::Flamer,
     WeaponId::Rail,
     WeaponId::Saw,
+    WeaponId::Wrench,
+    WeaponId::Nailgun,
+    WeaponId::Harpoon,
+    WeaponId::Drill,
+    WeaponId::Molotov,
+    WeaponId::ArcWelder,
+    WeaponId::Anvil,
+    WeaponId::SteamCannon,
 ];
 
 pub struct WeaponDef {
@@ -156,6 +172,86 @@ impl WeaponId {
                 price: 22,
                 unlock: Some(UnlockId::Saw),
             },
+            WeaponId::Wrench => WeaponDef {
+                name: Key::WpnWrench,
+                desc: Key::WpnWrenchDesc,
+                damage: 20.0,
+                cooldown: 0.9,
+                range: 100.0,
+                heat: 2.2,
+                price: 15,
+                unlock: None,
+            },
+            WeaponId::Nailgun => WeaponDef {
+                name: Key::WpnNailgun,
+                desc: Key::WpnNailgunDesc,
+                damage: 5.5,
+                cooldown: 0.55,
+                range: 250.0,
+                heat: 1.0,
+                price: 15,
+                unlock: None,
+            },
+            WeaponId::Harpoon => WeaponDef {
+                name: Key::WpnHarpoon,
+                desc: Key::WpnHarpoonDesc,
+                damage: 34.0,
+                cooldown: 1.25,
+                range: 480.0,
+                heat: 2.2,
+                price: 21,
+                unlock: None,
+            },
+            WeaponId::Drill => WeaponDef {
+                name: Key::WpnDrill,
+                desc: Key::WpnDrillDesc,
+                damage: 6.0,
+                cooldown: 0.2,
+                range: 66.0,
+                heat: 0.35,
+                price: 16,
+                unlock: None,
+            },
+            WeaponId::Molotov => WeaponDef {
+                name: Key::WpnMolotov,
+                desc: Key::WpnMolotovDesc,
+                damage: 18.0,
+                cooldown: 1.3,
+                range: 340.0,
+                heat: 2.4,
+                price: 19,
+                unlock: None,
+            },
+            WeaponId::ArcWelder => WeaponDef {
+                name: Key::WpnArcWelder,
+                desc: Key::WpnArcWelderDesc,
+                damage: 11.0,
+                cooldown: 0.65,
+                range: 300.0,
+                heat: 1.4,
+                price: 22,
+                unlock: None,
+            },
+            WeaponId::Anvil => WeaponDef {
+                name: Key::WpnAnvil,
+                desc: Key::WpnAnvilDesc,
+                damage: 85.0,
+                cooldown: 3.2,
+                range: 520.0,
+                heat: 5.5,
+                price: 28,
+                unlock: None,
+            },
+            WeaponId::SteamCannon => WeaponDef {
+                name: Key::WpnSteamCannon,
+                desc: Key::WpnSteamCannonDesc,
+                damage: 6.0,
+                cooldown: 0.5,
+                range: 150.0,
+                heat: 0.9,
+                price: 17,
+                unlock: None,
+            },
         }
     }
 
@@ -167,6 +263,14 @@ impl WeaponId {
             WeaponId::Flamer => "flamer",
             WeaponId::Rail => "rail",
             WeaponId::Saw => "saw",
+            WeaponId::Wrench => "wrench",
+            WeaponId::Nailgun => "nailgun",
+            WeaponId::Harpoon => "harpoon",
+            WeaponId::Drill => "drill",
+            WeaponId::Molotov => "molotov",
+            WeaponId::ArcWelder => "arcwelder",
+            WeaponId::Anvil => "anvil",
+            WeaponId::SteamCannon => "steamcannon",
         }
     }
 
@@ -181,14 +285,21 @@ impl WeaponId {
         self.def().damage * LEVEL_DAMAGE[index]
     }
 
-    /// How many things the weapon puts out at a level: rivets, rails, blades.
+    /// How many things the weapon puts out at a level: rivets, rails, blades,
+    /// nails, chain jumps.
     pub fn count_at(self, level: u8) -> u8 {
         const LEVEL_COUNT: [u8; 5] = [1, 2, 2, 3, 3];
+        const LEVEL_VALUE: [u8; 5] = [0, 1, 2, 3, 4];
         let index = (level.clamp(1, MAX_WEAPON_LEVEL) - 1) as usize;
         match self {
-            WeaponId::Hammer | WeaponId::Torch | WeaponId::Flamer => 1,
+            WeaponId::Hammer | WeaponId::Torch | WeaponId::Flamer | WeaponId::Wrench => 1,
             WeaponId::Rivet | WeaponId::Rail => LEVEL_COUNT[index],
             WeaponId::Saw => 2 + LEVEL_COUNT[index],
+            WeaponId::Nailgun => 3 + LEVEL_VALUE[index],
+            WeaponId::Harpoon => [1, 1, 2, 2, 2][index],
+            WeaponId::Drill | WeaponId::SteamCannon | WeaponId::Anvil => 1,
+            WeaponId::Molotov => [1, 1, 2, 2, 2][index],
+            WeaponId::ArcWelder => 2 + LEVEL_VALUE[index],
         }
     }
 
@@ -259,7 +370,7 @@ impl EnemyKind {
             EnemyKind::Slag => EnemyDef {
                 name: Key::EnemySlag,
                 hp: 14.0,
-                speed: 62.0,
+                speed: 78.0,
                 radius: 13.0,
                 touch: 4.0,
                 armor: 0.0,
@@ -269,7 +380,7 @@ impl EnemyKind {
             EnemyKind::Cinder => EnemyDef {
                 name: Key::EnemyCinder,
                 hp: 9.0,
-                speed: 104.0,
+                speed: 124.0,
                 radius: 10.0,
                 touch: 3.0,
                 armor: 0.0,
@@ -279,7 +390,7 @@ impl EnemyKind {
             EnemyKind::Spark => EnemyDef {
                 name: Key::EnemySpark,
                 hp: 4.0,
-                speed: 128.0,
+                speed: 152.0,
                 radius: 7.0,
                 touch: 2.0,
                 armor: 0.0,
@@ -289,7 +400,7 @@ impl EnemyKind {
             EnemyKind::Brute => EnemyDef {
                 name: Key::EnemyBrute,
                 hp: 60.0,
-                speed: 44.0,
+                speed: 56.0,
                 radius: 22.0,
                 touch: 9.0,
                 armor: 0.0,
@@ -299,7 +410,7 @@ impl EnemyKind {
             EnemyKind::Molten => EnemyDef {
                 name: Key::EnemyMolten,
                 hp: 24.0,
-                speed: 58.0,
+                speed: 72.0,
                 radius: 15.0,
                 touch: 5.0,
                 armor: 0.0,
@@ -309,7 +420,7 @@ impl EnemyKind {
             EnemyKind::Shield => EnemyDef {
                 name: Key::EnemyShield,
                 hp: 40.0,
-                speed: 55.0,
+                speed: 68.0,
                 radius: 16.0,
                 touch: 6.0,
                 armor: 4.0,
@@ -319,7 +430,7 @@ impl EnemyKind {
             EnemyKind::Splitter => EnemyDef {
                 name: Key::EnemySplitter,
                 hp: 20.0,
-                speed: 80.0,
+                speed: 98.0,
                 radius: 15.0,
                 touch: 4.0,
                 armor: 0.0,
@@ -329,7 +440,7 @@ impl EnemyKind {
             EnemyKind::Ember => EnemyDef {
                 name: Key::EnemyEmber,
                 hp: 30.0,
-                speed: 50.0,
+                speed: 62.0,
                 radius: 14.0,
                 touch: 4.0,
                 armor: 0.0,
@@ -339,7 +450,7 @@ impl EnemyKind {
             EnemyKind::Boss => EnemyDef {
                 name: Key::EnemyBoss,
                 hp: 14000.0,
-                speed: 46.0,
+                speed: 58.0,
                 radius: 52.0,
                 touch: 14.0,
                 armor: 0.0,

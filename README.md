@@ -15,11 +15,13 @@ Original game: its characters, art, sound and levels are the project's own.
 - **Signature mechanic, the heat gauge:** firing heats you up. Press A to vent:
   a shockwave clears the space around you and overdrives your weapons for a
   moment. Let the gauge fill and the weapons jam instead.
-- **For whom:** every Gizlet OS handheld player; a run is 20 waves and a final
-  boss, 30 minutes or more. The run is saved between waves.
-- **First version:** 6 weapons, 8 enemies and a boss, 12 stat upgrades, a shop,
-  permanent unlocks kept between runs, English and Simplified Chinese, and
-  synthesized sound effects.
+- **For whom:** every Gizlet OS handheld player; a run is 20 short, crowded
+  waves and a final boss, about a quarter of an hour. The run is saved
+  between waves.
+- **First version:** 14 weapons (six carried at once, hovering around the
+  robot; buying a matching copy merges it up a level), 8 enemies and a boss,
+  12 stat upgrades, a shop, permanent unlocks kept between runs, English and
+  Simplified Chinese, and synthesized sound effects.
 - **Not in the first version:** music, achievements, multiplayer, rumble,
   touch, and third-party art.
 - **Target:** Gizlet OS handhelds only (`aarch64-unknown-linux-gnu`, `lite`),
@@ -33,7 +35,7 @@ Original game: its characters, art, sound and levels are the project's own.
 | Path | Holds |
 |---|---|
 | `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, heat, waves, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
-| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound, and the capture mode that renders the Store's screenshots. Cute pixel sprites live in `src/sprites.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
+| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound, and the capture mode that renders the Store's screenshots. Cute pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
 | `scripts/` | `dev.sh` (the entry point), the device build and the packer. |
 | `store/` | The Store listing: icon, cover, screenshots and the about pages. |
 | `gizlet.toml` | What the Store and the devices read. |
