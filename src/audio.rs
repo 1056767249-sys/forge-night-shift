@@ -263,6 +263,8 @@ pub fn sfx_for(event: &Event) -> Option<(Sfx, f32)> {
         }
         Event::Flame { .. } => (Sfx::Flame, 0.45),
         Event::Hit { crit, .. } => (Sfx::Hit, if *crit { 0.5 } else { 0.28 }),
+        Event::Leech { .. } => (Sfx::Pickup, 0.45),
+        Event::Dodged { .. } => (Sfx::Back, 0.35),
         Event::EnemyDied { .. } => (Sfx::Die, 0.45),
         Event::PlayerHurt(_) => (Sfx::Hurt, 0.8),
         Event::Vent { .. } => (Sfx::Vent, 0.9),

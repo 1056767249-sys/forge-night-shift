@@ -67,9 +67,9 @@ pub fn repair_amount(max_hp: f32) -> f32 {
     max_hp * 0.3
 }
 
-pub fn roll_rarity(rng: &mut Rng, wave: u32) -> Rarity {
-    let epic = (0.02 + 0.012 * wave as f32).min(0.25);
-    let rare = (0.12 + 0.02 * wave as f32).min(0.45);
+pub fn roll_rarity(rng: &mut Rng, wave: u32, luck: u32) -> Rarity {
+    let epic = (0.02 + 0.012 * wave as f32 + 0.03 * luck as f32).min(0.32);
+    let rare = (0.12 + 0.02 * wave as f32 + 0.04 * luck as f32).min(0.52);
     let roll = rng.unit();
     if roll < epic {
         Rarity::Epic
@@ -120,7 +120,7 @@ pub fn roll_offers(
         });
     }
     let stat = rng.pick(&STATS).copied().unwrap_or(Stat::Damage);
-    let rarity = roll_rarity(rng, wave);
+    let rarity = roll_rarity(rng, wave, build.luck());
     offers.push(Offer {
         kind: OfferKind::Stat(stat, rarity),
         price: stat_price(stat, rarity, build, wave),

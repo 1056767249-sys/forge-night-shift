@@ -375,6 +375,8 @@ pub enum Align {
 }
 
 struct Atlas {
+    /// The height in window pixels this atlas was rasterised at.
+    key: i32,
     chars: BTreeSet<i32>,
     font: Option<Font>,
     dirty: bool,
@@ -405,29 +407,24 @@ fn load(px: i32, chars: &BTreeSet<i32>) -> Option<Font> {
 }
 
 impl Fonts {
+    /// Remembers the window's pixel scale and rebuilds any atlas that gained
+    /// characters since the last frame.
+    ///
+    /// Atlases are keyed by their height in window pixels, so a frame drawn at
+    /// one scale inside another (the cover: the game inset, the title outside)
+    /// keeps both sets instead of discarding the other's on every switch.
     fn frame(&mut self, px: f32) {
-        if (px - self.px).abs() > 1e-3 {
-            for atlas in self.atlases.values_mut() {
-                if let Some(font) = atlas.font.take() {
-                    unsafe { ffi::UnloadFont(font) };
-                }
-            }
-            self.atlases.clear();
-            self.px = px;
-        }
-        for (&px, atlas) in self.atlases.iter_mut() {
+        self.px = px;
+        for atlas in self.atlases.values_mut() {
             if atlas.dirty {
+                let key = atlas.key;
                 if let Some(font) = atlas.font.take() {
                     unsafe { ffi::UnloadFont(font) };
                 }
-                atlas.font = load(px, &atlas.chars);
+                atlas.font = load(key, &atlas.chars);
                 atlas.dirty = false;
             }
         }
-    }
-
-    fn size_key(&self, size: f32) -> i32 {
-        ((size * self.px / 2.0).round() as i32 * 2).clamp(8, 240)
     }
 
     /// The font for a canvas text size holding `s`'s characters.
@@ -435,11 +432,13 @@ impl Fonts {
         if FONT_DATA.get().and_then(|font| *font).is_none() {
             return None;
         }
-        let px = self.size_key(size);
-        let atlas = self
-            .atlases
-            .entry(px)
-            .or_insert_with(|| Atlas { chars: (32..127).collect(), font: None, dirty: false });
+        let px = ((size * self.px / 2.0).round() as i32 * 2).clamp(8, 240);
+        let atlas = self.atlases.entry(px).or_insert_with(|| Atlas {
+            key: px,
+            chars: (32..127).collect(),
+            font: None,
+            dirty: false,
+        });
         for ch in s.chars() {
             if atlas.chars.insert(ch as i32) {
                 atlas.dirty = true;

@@ -19,10 +19,13 @@ Original game: its characters, art, sound and levels are the project's own.
   waves and a final boss, about a quarter of an hour. The run is saved
   between waves.
 - **First version:** 14 weapons (six carried at once, hovering around the
-  robot; buying a matching copy merges it up a level), 8 enemies and a boss,
-  12 stat upgrades, a shop, permanent unlocks kept between runs, English and
-  Simplified Chinese, synthesized sound effects, and a looping toy-workshop
-  soundtrack that gets faster for the boss.
+  robot; buying a matching copy merges it up a level) in three sets — Toolbox,
+  Smelter and Heavy — that boost every weapon once two, four or six pieces of
+  the same set are carried, 8 enemies and a boss with gold-ringed elites in
+  the waves after every third one (4, 7, 10, 13, 16 and 19), 15 stat upgrades
+  (including evasion, lifesteal and luck), five robots, a shop, permanent
+  unlocks kept between runs, English and Simplified Chinese, synthesized sound
+  effects, and a looping toy-workshop soundtrack that gets faster for the boss.
 - **Not in the first version:** achievements, multiplayer, rumble, touch, and
   third-party art.
 - **Target:** Gizlet OS handhelds only (`aarch64-unknown-linux-gnu`, `lite`),
@@ -58,9 +61,9 @@ tests the whole rule set.
 
 The Store's icon, cover and screenshots are rendered by the game itself:
 `forge-night-shift --capture <dir> --scene <name>` plays to a scene and writes
-`<dir>/<name>.png` (`icon`, `cover`, `title`, `wave`, `heat`, `boss`, `shop`,
-`levelup`, `unlocks`). `.github/workflows/captures.yml` runs them on a virtual
-display and uploads the pictures for review. `forge-night-shift --music-wav
+`<dir>/<name>.png` (`icon`, `cover`, `title`, `character`, `wave`, `heat`,
+`boss`, `shop`, `levelup`, `unlocks`). `.github/workflows/captures.yml` runs
+them on a virtual display and uploads the pictures for review. `forge-night-shift --music-wav
 <file>` writes the synthesized background tune to a WAV file for listening
 offline.
 

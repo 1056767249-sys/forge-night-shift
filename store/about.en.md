@@ -14,11 +14,13 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 ## What is in the game
 
 - **Fourteen weapons**, six carried at once and each going up to level 5. They hover around the robot and aim at the nearest slag by themselves: forge hammer, rivet gun, welding torch, flamethrower, railgun, saw blades, pipe wrench, nail gun, harpoon gun, drill, slag flask, arc welder, drop anvil and steam cannon. The supply room often stocks a copy of something you carry; buying a weapon of the same kind and level merges the two and raises its level.
+- **Three weapon sets.** Every weapon belongs to one set: Toolbox, Smelter or Heavy. Carry two, four or six pieces of the same set and all of them light up and get stronger — Toolbox fires faster, Smelter runs cooler and Heavy hits harder. The supply room shows the three sets and how many pieces of each you carry, so you can see a bonus coming and shop for it.
 - **Eight kinds of slag and a boss.** Cinders and sparks are quick, brutes and plated slag are tough, molten blobs spit from a distance, splitters burst into sparks, and ember keepers heal the slag around them. The Furnace Heart changes its attack twice as it weakens.
-- **Twelve upgrades**: plating, self-repair, power, feed rate, lucky strikes, slag guard, servos, magnet, coolant, insulation, blast valve and scrap yield.
+- **Elite slag.** Starting on the fourth wave, the wave after every third one carries elites ringed in gold: bigger, six times as tough, hitting harder and dropping far more scrap. One joins the fourth wave, two join from the tenth and three from the sixteenth.
+- **Fifteen upgrades**: plating, self-repair, power, feed rate, lucky strikes, slag guard, servos, magnet, coolant, insulation, blast valve, scrap yield, evasion, lifesteal and luck. Evasion can slip a hit entirely, lifesteal can give health back on a hit, and luck makes rarer offers more likely and scrap a little richer.
 - **Supply room between waves**: three weapons and one upgrade on the shelf, a reroll that gets dearer each time, and one patch-up per visit.
-- **Permanent unlocks** bought with cores, one for every wave you clear and ten more for beating the boss: the railgun, the saw blades, the Welder robot and a spare-parts box of starting scrap.
-- **Two robots**: the Apprentice with a rivet gun, and the Welder with a torch who cools 25% faster.
+- **Five robots**, three of them ready from the start: the Apprentice with a rivet gun, the Rigger with a pipe wrench (thicker plating and heavier blows, a little slower) and the Sparky with an arc welder (quick hands, an eye for weak spots, lighter hits). The Welder with a torch that cools 25% faster and the Stoker with a steam cannon that fires far cooler are unlocked with cores.
+- **Permanent unlocks** bought with cores, one for every wave you clear and ten more for beating the boss: the railgun, the saw blades, the Welder robot, a spare-parts box of starting scrap and the Stoker robot.
 - English and Simplified Chinese, a bouncy toy-workshop soundtrack with synthesized sound effects, and a run that is saved in the supply room and whenever a wave starts, so you can put the handheld down and continue later.
 
 ## Tips
@@ -30,6 +32,8 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 - Plated slag shrugs off light hits. Break it with heavy weapons.
 - Melt ember keepers first, or they keep healing the rest.
 - Scrap is the run. The magnet and the scrap yield pay for themselves.
+- Two pieces of one set already light it up; four and six make the bonus much bigger. If the shelf offers the second piece of a set you carry, it is usually worth the scrap.
+- An elite in a gold ring hits half again as hard and drops a pile of scrap. Drag the crowd away, then melt it.
 
 ## Credits
 

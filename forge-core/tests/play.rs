@@ -383,3 +383,90 @@ fn every_enemy_kind_can_appear_and_die() {
         assert!(seen.contains(&kind), "{kind:?} never showed up");
     }
 }
+
+#[test]
+fn elites_turn_up_on_elite_waves_and_are_bigger_and_tougher() {
+    let carry = Carry {
+        hp: 1000.0,
+        materials: 0,
+        build: Build::default(),
+        weapons: vec![WeaponInst::new(WeaponId::Rivet, 1)],
+    };
+    let mut total = 0;
+    for wave in 1..=7 {
+        let run = Run::new(11, wave, Character::Apprentice, carry.clone());
+        let elites: Vec<_> = run.enemies.iter().filter(|enemy| enemy.elite).collect();
+        assert_eq!(
+            elites.len() as u32,
+            forge_core::waves::elite_count(wave),
+            "wave {wave}"
+        );
+        for elite in elites {
+            total += 1;
+            let base = elite.kind.def();
+            assert!(elite.radius > base.radius * 1.2, "an elite is bigger");
+            assert!(
+                elite.max_hp > base.hp * 8.0,
+                "an elite is far tougher: {} hp",
+                elite.max_hp
+            );
+        }
+    }
+    assert!(total >= 2, "waves 4 and 7 each bring an elite");
+}
+
+#[test]
+fn every_robot_can_start_a_wave_with_its_own_weapon() {
+    for character in forge_core::content::CHARACTERS {
+        let def = character.def();
+        let carry = Carry {
+            hp: def.hp,
+            materials: 0,
+            build: Build::default(),
+            weapons: def
+                .weapons
+                .iter()
+                .map(|id| WeaponInst::new(*id, 1))
+                .collect(),
+        };
+        let mut run = Run::new(3, 1, character, carry);
+        assert_eq!(run.player.weapons.len(), def.weapons.len());
+        // Walk toward the closest slag, so a wrench robot gets to swing too.
+        for _ in 0..60 * 15 {
+            let (px, py) = (run.player.x, run.player.y);
+            let nearest = run
+                .enemies
+                .iter()
+                .filter(|enemy| !enemy.dead)
+                .map(|enemy| (enemy.x - px).hypot(enemy.y - py).max(1.0))
+                .fold(f32::INFINITY, f32::min);
+            let (mut mx, mut my) = (0.0, 0.0);
+            if nearest.is_finite() && nearest > 70.0 {
+                if let Some(enemy) = run
+                    .enemies
+                    .iter()
+                    .filter(|enemy| !enemy.dead)
+                    .min_by(|a, b| {
+                        (a.x - px)
+                            .hypot(a.y - py)
+                            .total_cmp(&(b.x - px).hypot(b.y - py))
+                    })
+                {
+                    let (dx, dy) = (enemy.x - px, enemy.y - py);
+                    let distance = dx.hypot(dy).max(1.0);
+                    mx = dx / distance;
+                    my = dy / distance;
+                }
+            }
+            run.step(WaveInput {
+                move_x: mx,
+                move_y: my,
+                vent: run.player.heat.can_vent(),
+            });
+            if run.kills > 0 {
+                break;
+            }
+        }
+        assert!(run.kills > 0, "{character:?} never melted slag");
+    }
+}

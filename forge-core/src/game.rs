@@ -244,7 +244,8 @@ impl Game {
                 self.kills += run.kills;
                 self.carry = Some(run.carry());
                 self.next_wave = wave + 1;
-                self.roll_choices(wave);
+                let build = self.carry.as_ref().map_or(Build::default(), |carry| carry.build);
+                self.roll_choices(wave, &build);
                 self.run = None;
                 self.phase = Phase::LevelUp;
                 self.cursor = 0;
@@ -370,16 +371,17 @@ impl Game {
         }
     }
 
-    fn roll_choices(&mut self, wave: u32) {
+    fn roll_choices(&mut self, wave: u32, build: &Build) {
         let mut rng = Rng::new(self.seed ^ 0xA5A5_0000_0000_0000 ^ wave as u64);
         let mut pool = STATS.to_vec();
         rng.shuffle(&mut pool);
+        let luck = build.luck();
         self.choices = pool
             .into_iter()
             .take(LEVEL_CHOICES)
             .map(|stat| StatChoice {
                 stat,
-                rarity: shop::roll_rarity(&mut rng, wave),
+                rarity: shop::roll_rarity(&mut rng, wave, luck),
             })
             .collect();
     }

@@ -2,8 +2,8 @@
 //! plays out between them. No drawing and no input devices in here.
 
 use crate::content::{
-    Build, Character, EnemyKind, WeaponId, WeaponInst, ARENA_H, ARENA_W, BASE_SPEED, DT,
-    MAX_ENEMIES, PLAYER_RADIUS,
+    set_bonus, Build, Character, EnemyKind, SetBonus, WeaponId, WeaponInst, ARENA_H, ARENA_W,
+    BASE_SPEED, DT, MAX_ENEMIES, PLAYER_RADIUS,
 };
 use crate::heat::{Heat, BASE_COOLING};
 use crate::rng::Rng;
@@ -39,6 +39,8 @@ pub enum Event {
     Beam { x0: f32, y0: f32, x1: f32, y1: f32, width: f32 },
     Flame { x: f32, y: f32, angle: f32, half: f32, range: f32 },
     Hit { x: f32, y: f32, crit: bool, killed: bool },
+    Leech { x: f32, y: f32 },
+    Dodged { x: f32, y: f32 },
     EnemyDied { x: f32, y: f32, kind: EnemyKind },
     EnemyShot { x: f32, y: f32 },
     PlayerHurt(f32),
@@ -109,6 +111,7 @@ pub struct Enemy {
     pub dash: f32,
     pub phase: u8,
     pub dead: bool,
+    pub elite: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -212,6 +215,7 @@ pub struct Run {
     pub orbit: f32,
     pub kills: u32,
     pub boss_id: Option<u32>,
+    bonus: SetBonus,
     mix: Vec<(EnemyKind, f32)>,
     spent: f32,
     spawn_timer: f32,
@@ -227,6 +231,7 @@ impl Run {
         let def = waves::wave_def(wave);
         let scale = waves::scale(wave);
         let max_hp = carry.build.max_hp(character.def().hp);
+        let bonus = set_bonus(&carry.weapons);
         let mut run = Run {
             wave,
             character,
@@ -255,6 +260,7 @@ impl Run {
             orbit: 0.0,
             kills: 0,
             boss_id: None,
+            bonus,
             mix: waves::mix(wave),
             spent: 0.0,
             spawn_timer: 1.0,
@@ -265,7 +271,35 @@ impl Run {
             scratch: Vec::new(),
         };
         run.events.push(Event::WaveStart(wave));
+        for _ in 0..waves::elite_count(wave) {
+            run.spawn_elite();
+        }
         run
+    }
+
+    /// A carried gear set changes what every weapon does.
+    fn damage_mult(&self) -> f32 {
+        self.build.damage_mult() * self.character.def().damage_mult * self.bonus.damage
+    }
+
+    fn attack_speed(&self) -> f32 {
+        self.build.attack_speed() * self.character.def().attack_speed * self.bonus.attack_speed
+    }
+
+    fn heat_gain_mult(&self) -> f32 {
+        self.build.heat_gain_mult() * self.character.def().heat_mult * self.bonus.heat_gain
+    }
+
+    fn speed_mult(&self) -> f32 {
+        self.build.speed_mult() * self.character.def().speed_mult
+    }
+
+    fn armor(&self) -> f32 {
+        self.build.armor() + self.character.def().armor
+    }
+
+    fn crit_chance(&self) -> f32 {
+        (self.build.crit_chance() + self.character.def().crit).min(0.85)
     }
 
     pub fn carry(&self) -> Carry {
@@ -330,7 +364,7 @@ impl Run {
         if length > 0.05 {
             self.player.facing = (mx / length.min(1.0), my / length.min(1.0));
         }
-        let speed = BASE_SPEED * self.build.speed_mult();
+        let speed = BASE_SPEED * self.speed_mult();
         self.player.x += mx * speed * DT;
         self.player.y += my * speed * DT;
         self.player.x = self.player.x.clamp(PLAYER_RADIUS, ARENA_W - PLAYER_RADIUS);
@@ -358,11 +392,22 @@ impl Run {
     }
 
     fn spawn_enemy_at(&mut self, kind: EnemyKind, x: f32, y: f32) -> u32 {
+        self.spawn_enemy(kind, x, y, false)
+    }
+
+    fn spawn_elite(&mut self) {
+        let kind = waves::pick_kind(&mut self.rng, &self.mix);
+        let (x, y) = waves::spawn_point(&mut self.rng, self.player.x, self.player.y);
+        self.spawn_enemy(kind, x, y, true);
+    }
+
+    fn spawn_enemy(&mut self, kind: EnemyKind, x: f32, y: f32, elite: bool) -> u32 {
         let def = kind.def();
+        let elite = elite && kind != EnemyKind::Boss;
         let hp = if kind == EnemyKind::Boss {
             def.hp
         } else {
-            def.hp * self.scale.hp
+            def.hp * self.scale.hp * if elite { 6.0 } else { 1.0 }
         };
         let id = self.next_id;
         self.next_id += 1;
@@ -373,9 +418,9 @@ impl Run {
             y,
             hp,
             max_hp: hp,
-            radius: def.radius,
-            speed: def.speed,
-            touch: def.touch * self.scale.touch,
+            radius: if elite { def.radius * 1.45 } else { def.radius },
+            speed: def.speed * if elite { 0.9 } else { 1.0 },
+            touch: def.touch * self.scale.touch * if elite { 1.5 } else { 1.0 },
             armor: def.armor,
             touch_cd: 0.0,
             saw_cd: 0.0,
@@ -386,6 +431,7 @@ impl Run {
             dash: 0.0,
             phase: 0,
             dead: false,
+            elite,
         });
         id
     }
@@ -595,7 +641,7 @@ impl Run {
             let dx = self.enemies[index].x - px;
             let dy = self.enemies[index].y - py;
             let distance = dx.hypot(dy).max(1.0);
-            let crit = self.rng.chance(self.build.crit_chance());
+            let crit = self.rng.chance(self.crit_chance());
             self.hit_enemy(index, damage, crit, dx / distance * 34.0, dy / distance * 34.0);
         }
         scratch.clear();
@@ -610,7 +656,7 @@ impl Run {
     }
 
     fn fire_weapons(&mut self) {
-        let rate = self.build.attack_speed() * self.player.heat.overdrive_speed();
+        let rate = self.attack_speed() * self.player.heat.overdrive_speed();
         let jammed = self.player.heat.is_jammed();
         for index in 0..self.player.weapons.len() {
             let (id, level) = {
@@ -637,10 +683,8 @@ impl Run {
     fn fire(&mut self, id: WeaponId, level: u8) -> bool {
         let def = id.def();
         let (px, py) = (self.player.x, self.player.y);
-        let damage = id.damage_at(level)
-            * self.build.damage_mult()
-            * self.player.heat.overdrive_damage();
-        let crit_chance = self.build.crit_chance();
+        let damage = id.damage_at(level) * self.damage_mult() * self.player.heat.overdrive_damage();
+        let crit_chance = self.crit_chance();
 
         match id {
             WeaponId::Hammer => {
@@ -1169,12 +1213,12 @@ impl Run {
         }
         let def = weapon.id.def();
         let damage = weapon.id.damage_at(weapon.level)
-            * self.build.damage_mult()
+            * self.damage_mult()
             * self.player.heat.overdrive_damage();
         let count = weapon.id.count_at(weapon.level);
         let reach = weapon.id.reach_at(weapon.level);
         let (px, py) = (self.player.x, self.player.y);
-        let crit_chance = self.build.crit_chance();
+        let crit_chance = self.crit_chance();
         let mut hits = std::mem::take(&mut self.scratch);
         for n in 0..count {
             let angle = self.orbit + TAU * n as f32 / count as f32;
@@ -1234,7 +1278,7 @@ impl Run {
     }
 
     fn add_heat(&mut self, amount: f32) {
-        let gain = amount * self.build.heat_gain_mult();
+        let gain = amount * self.heat_gain_mult();
         if self.player.heat.add(gain) {
             self.events.push(Event::Overheat);
         }
@@ -1260,20 +1304,34 @@ impl Run {
             crit,
             killed,
         });
+        if self.player.hp < self.player.max_hp
+            && self.rng.chance(self.build.lifesteal_chance())
+        {
+            self.player.hp = (self.player.hp + 1.0).min(self.player.max_hp);
+            self.events.push(Event::Leech {
+                x: self.player.x,
+                y: self.player.y - 16.0,
+            });
+        }
         if killed {
             self.kill_enemy(index);
         }
     }
 
     fn kill_enemy(&mut self, index: usize) {
-        let (kind, x, y) = {
+        let (kind, x, y, elite) = {
             let enemy = &mut self.enemies[index];
             enemy.dead = true;
-            (enemy.kind, enemy.x, enemy.y)
+            (enemy.kind, enemy.x, enemy.y, enemy.elite)
         };
         self.kills += 1;
         self.events.push(Event::EnemyDied { x, y, kind });
-        let value = (kind.def().drop as f32 * self.scale.drop * self.build.material_mult()).round();
+        let drops = kind.def().drop as f32 * if elite { 6.0 } else { 1.0 };
+        let value = (drops
+            * self.scale.drop
+            * self.build.material_mult()
+            * self.build.luck_mult())
+        .round();
         if value >= 1.0 {
             let angle = self.rng.unit() * TAU;
             self.pickups.push(Pickup {
@@ -1387,7 +1445,14 @@ impl Run {
         if self.player.hurt_cd > 0.0 || self.state != RunState::Running {
             return;
         }
-        let taken = (damage - self.build.armor()).max(damage * 0.25);
+        if self.rng.chance(self.build.dodge_chance()) {
+            self.events.push(Event::Dodged {
+                x: self.player.x,
+                y: self.player.y,
+            });
+            return;
+        }
+        let taken = (damage - self.armor()).max(damage * 0.25);
         self.player.hp -= taken;
         self.player.hurt_cd = HURT_GRACE;
         self.events.push(Event::PlayerHurt(taken));

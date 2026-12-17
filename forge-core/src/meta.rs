@@ -5,7 +5,7 @@ use crate::content::{Character, UnlockId, WeaponId};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Meta {
     pub cores: i32,
-    pub unlocked: [bool; 4],
+    pub unlocked: [bool; 5],
     pub best_wave: u32,
     pub runs: u32,
     pub wins: u32,

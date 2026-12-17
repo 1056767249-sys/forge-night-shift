@@ -248,6 +248,39 @@ impl Fx {
                 };
                 self.burst(x, y, count, 170.0, 0.2, size, color, true);
             }
+            Event::Leech { x, y } => {
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: 6.0,
+                    r1: 26.0,
+                    life: 0.28,
+                    max: 0.28,
+                    thick: 3.0,
+                    color: rgb(0x8FF5D2),
+                });
+                self.notes.push(Note {
+                    x,
+                    y: y - 4.0,
+                    text: "+1".to_string(),
+                    life: 0.5,
+                    max: 0.5,
+                    color: rgb(0x8FF5D2),
+                });
+            }
+            Event::Dodged { x, y } => {
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: 10.0,
+                    r1: 34.0,
+                    life: 0.2,
+                    max: 0.2,
+                    thick: 3.0,
+                    color: rgb(0xBFE6FF),
+                });
+                self.burst(x, y, 4, 120.0, 0.2, 2.2, rgb(0xBFE6FF), true);
+            }
             Event::EnemyDied { x, y, kind } => {
                 let (body, hot) = enemy_colors(kind);
                 let radius = kind.def().radius;
@@ -427,10 +460,14 @@ impl Fx {
             }
             for flame in &self.flames {
                 let alpha = flame.life / flame.max;
-                for step in 1..=4 {
-                    let distance = flame.range * step as f32 / 4.0;
+                // A jet of small puffs: golden by the nozzle, deep orange at the tip.
+                for step in 1..=7 {
+                    let t = step as f32 / 7.0;
+                    let distance = flame.range * t;
                     let (x, y) = (flame.x + flame.angle.cos() * distance, flame.y + flame.angle.sin() * distance);
-                    gfx::circle(x, y, distance * flame.half.tan(), gfx::fade(rgb(0xFF7A2F), 0.3 * alpha));
+                    let radius = (distance * flame.half.tan() * 0.55).max(3.0);
+                    let color = gfx::mix(rgb(0xFFD27A), rgb(0xFF5A1F), t);
+                    gfx::circle(x, y, radius, gfx::fade(color, 0.16 * alpha));
                 }
             }
             for beam in &self.beams {

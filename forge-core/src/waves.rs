@@ -46,6 +46,16 @@ pub fn wave_def(wave: u32) -> WaveDef {
     }
 }
 
+/// Elites come on waves 4, 7, 10, 13, 16 and 19: bigger, tougher slag that
+/// drops a heap of scrap and pushes the wave past "just hold still".
+pub fn elite_count(wave: u32) -> u32 {
+    let wave = wave.clamp(1, LAST_WAVE);
+    if wave == LAST_WAVE || wave < 4 || wave % 3 != 1 {
+        return 0;
+    }
+    1 + u32::from(wave >= 9) + u32::from(wave >= 15)
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Scale {
     pub hp: f32,
@@ -135,6 +145,16 @@ mod tests {
         let boss = wave_def(LAST_WAVE);
         assert!(boss.boss && !boss.timed);
         assert!(!wave_def(LAST_WAVE - 1).boss);
+    }
+
+    #[test]
+    fn elite_waves_come_more_often_later_and_more_at_once() {
+        let counts: Vec<u32> = (1..=LAST_WAVE).map(elite_count).collect();
+        assert_eq!(
+            counts,
+            vec![0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 0, 0, 2, 0, 0, 3, 0, 0, 3, 0]
+        );
+        assert_eq!(elite_count(LAST_WAVE), 0, "the boss wave is the boss alone");
     }
 
     #[test]

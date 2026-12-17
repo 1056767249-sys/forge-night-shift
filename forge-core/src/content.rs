@@ -21,13 +21,15 @@ pub enum UnlockId {
     Saw,
     Welder,
     Parts,
+    Stoker,
 }
 
-pub const UNLOCKS: [UnlockId; 4] = [
+pub const UNLOCKS: [UnlockId; 5] = [
     UnlockId::Rail,
     UnlockId::Saw,
     UnlockId::Welder,
     UnlockId::Parts,
+    UnlockId::Stoker,
 ];
 
 pub struct UnlockDef {
@@ -58,6 +60,11 @@ impl UnlockId {
                 name: Key::UnlockParts,
                 desc: Key::UnlockPartsDesc,
                 cost: 8,
+            },
+            UnlockId::Stoker => UnlockDef {
+                name: Key::UnlockStoker,
+                desc: Key::UnlockStokerDesc,
+                cost: 16,
             },
         }
     }
@@ -328,6 +335,101 @@ impl WeaponInst {
     }
 }
 
+/// The three foundry sets. Gear from one set works better together, like a
+/// toolbox, a smelter's fire and the heavy hitters.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WeaponSet {
+    Toolbox,
+    Smelter,
+    Heavy,
+}
+
+pub const WEAPON_SETS: [WeaponSet; 3] =
+    [WeaponSet::Toolbox, WeaponSet::Smelter, WeaponSet::Heavy];
+
+impl WeaponSet {
+    pub fn name(self) -> Key {
+        match self {
+            WeaponSet::Toolbox => Key::SetToolbox,
+            WeaponSet::Smelter => Key::SetSmelter,
+            WeaponSet::Heavy => Key::SetHeavy,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+impl WeaponId {
+    pub fn set(self) -> WeaponSet {
+        match self {
+            WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw | WeaponId::Nailgun
+            | WeaponId::Rivet => WeaponSet::Toolbox,
+            WeaponId::Torch | WeaponId::Flamer | WeaponId::Molotov | WeaponId::ArcWelder
+            | WeaponId::SteamCannon => WeaponSet::Smelter,
+            WeaponId::Hammer | WeaponId::Anvil | WeaponId::Rail | WeaponId::Harpoon => {
+                WeaponSet::Heavy
+            }
+        }
+    }
+}
+
+/// The tier a set reaches with `count` weapons carried: 2, 4 and 6 pieces.
+pub fn set_tier(count: u8) -> u8 {
+    if count >= 6 {
+        3
+    } else if count >= 4 {
+        2
+    } else if count >= 2 {
+        1
+    } else {
+        0
+    }
+}
+
+/// How many carried weapons belong to each set, in `WEAPON_SETS` order.
+pub fn set_counts(weapons: &[WeaponInst]) -> [u8; 3] {
+    let mut counts = [0u8; 3];
+    for weapon in weapons {
+        counts[weapon.id.set().index()] += 1;
+    }
+    counts
+}
+
+/// What the carried weapons' sets do for the robot.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct SetBonus {
+    pub attack_speed: f32,
+    pub damage: f32,
+    pub heat_gain: f32,
+}
+
+impl Default for SetBonus {
+    fn default() -> SetBonus {
+        SetBonus {
+            attack_speed: 1.0,
+            damage: 1.0,
+            heat_gain: 1.0,
+        }
+    }
+}
+
+/// Set bonuses: a toolbox speeds every weapon up, the smelter set makes
+/// firing run cooler, and the heavy set hits harder.
+pub fn set_bonus(weapons: &[WeaponInst]) -> SetBonus {
+    let counts = set_counts(weapons);
+    let tier = |set: WeaponSet| set_tier(counts[set.index()]) as usize;
+    let tool = tier(WeaponSet::Toolbox);
+    let smelt = tier(WeaponSet::Smelter);
+    let heavy = tier(WeaponSet::Heavy);
+    SetBonus {
+        attack_speed: 1.0 + [0.0, 0.08, 0.16, 0.26][tool],
+        heat_gain: 1.0 - [0.0, 0.08, 0.15, 0.24][smelt],
+        damage: 1.0 + [0.0, 0.10, 0.20, 0.34][heavy],
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EnemyKind {
     Slag,
@@ -475,9 +577,12 @@ pub enum Stat {
     Insulation,
     VentPower,
     Material,
+    Dodge,
+    Lifesteal,
+    Luck,
 }
 
-pub const STATS: [Stat; 12] = [
+pub const STATS: [Stat; 15] = [
     Stat::MaxHp,
     Stat::Regen,
     Stat::Damage,
@@ -490,6 +595,9 @@ pub const STATS: [Stat; 12] = [
     Stat::Insulation,
     Stat::VentPower,
     Stat::Material,
+    Stat::Dodge,
+    Stat::Lifesteal,
+    Stat::Luck,
 ];
 
 pub struct StatDef {
@@ -561,6 +669,21 @@ impl Stat {
                 desc: Key::StatMaterialDesc,
                 price: 12,
             },
+            Stat::Dodge => StatDef {
+                name: Key::StatDodge,
+                desc: Key::StatDodgeDesc,
+                price: 14,
+            },
+            Stat::Lifesteal => StatDef {
+                name: Key::StatLifesteal,
+                desc: Key::StatLifestealDesc,
+                price: 16,
+            },
+            Stat::Luck => StatDef {
+                name: Key::StatLuck,
+                desc: Key::StatLuckDesc,
+                price: 12,
+            },
         }
     }
 }
@@ -599,10 +722,10 @@ impl Rarity {
 }
 
 /// How many levels of each stat the robot has. Every value the simulation
-/// needs is derived from it, so a save only has to keep these twelve numbers.
+/// needs is derived from it, so a save only has to keep these numbers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Build {
-    pub levels: [u8; 12],
+    pub levels: [u8; 15],
 }
 
 impl Build {
@@ -662,15 +785,43 @@ impl Build {
     pub fn material_mult(&self) -> f32 {
         1.0 + 0.10 * self.level(Stat::Material) as f32
     }
+
+    /// Chance a hit is slipped entirely, capped at one in two.
+    pub fn dodge_chance(&self) -> f32 {
+        (0.06 * self.level(Stat::Dodge) as f32).min(0.5)
+    }
+
+    /// Chance a hit siphons a point of health back, capped at one in two.
+    pub fn lifesteal_chance(&self) -> f32 {
+        (0.05 * self.level(Stat::Lifesteal) as f32).min(0.5)
+    }
+
+    /// Luck, in levels: better odds of rare offers and a little more scrap.
+    pub fn luck(&self) -> u32 {
+        self.level(Stat::Luck) as u32
+    }
+
+    pub fn luck_mult(&self) -> f32 {
+        1.0 + 0.04 * self.level(Stat::Luck) as f32
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Character {
     Apprentice,
+    Rigger,
+    Sparky,
     Welder,
+    Stoker,
 }
 
-pub const CHARACTERS: [Character; 2] = [Character::Apprentice, Character::Welder];
+pub const CHARACTERS: [Character; 5] = [
+    Character::Apprentice,
+    Character::Rigger,
+    Character::Sparky,
+    Character::Welder,
+    Character::Stoker,
+];
 
 pub struct CharacterDef {
     pub name: Key,
@@ -679,6 +830,12 @@ pub struct CharacterDef {
     pub unlock: Option<UnlockId>,
     pub hp: f32,
     pub cooling: f32,
+    pub damage_mult: f32,
+    pub attack_speed: f32,
+    pub speed_mult: f32,
+    pub armor: f32,
+    pub heat_mult: f32,
+    pub crit: f32,
 }
 
 impl Character {
@@ -691,6 +848,40 @@ impl Character {
                 unlock: None,
                 hp: 40.0,
                 cooling: 1.0,
+                damage_mult: 1.0,
+                attack_speed: 1.0,
+                speed_mult: 1.0,
+                armor: 0.0,
+                heat_mult: 1.0,
+                crit: 0.0,
+            },
+            Character::Rigger => CharacterDef {
+                name: Key::CharRigger,
+                desc: Key::CharRiggerDesc,
+                weapons: &[WeaponId::Wrench],
+                unlock: None,
+                hp: 46.0,
+                cooling: 1.0,
+                damage_mult: 1.08,
+                attack_speed: 1.0,
+                speed_mult: 0.92,
+                armor: 2.0,
+                heat_mult: 1.0,
+                crit: 0.0,
+            },
+            Character::Sparky => CharacterDef {
+                name: Key::CharSparky,
+                desc: Key::CharSparkyDesc,
+                weapons: &[WeaponId::ArcWelder],
+                unlock: None,
+                hp: 34.0,
+                cooling: 1.0,
+                damage_mult: 0.9,
+                attack_speed: 1.15,
+                speed_mult: 1.0,
+                armor: 0.0,
+                heat_mult: 1.0,
+                crit: 0.10,
             },
             Character::Welder => CharacterDef {
                 name: Key::CharWelder,
@@ -699,6 +890,26 @@ impl Character {
                 unlock: Some(UnlockId::Welder),
                 hp: 32.0,
                 cooling: 1.25,
+                damage_mult: 1.0,
+                attack_speed: 1.0,
+                speed_mult: 1.0,
+                armor: 0.0,
+                heat_mult: 1.0,
+                crit: 0.0,
+            },
+            Character::Stoker => CharacterDef {
+                name: Key::CharStoker,
+                desc: Key::CharStokerDesc,
+                weapons: &[WeaponId::SteamCannon],
+                unlock: Some(UnlockId::Stoker),
+                hp: 40.0,
+                cooling: 1.15,
+                damage_mult: 1.0,
+                attack_speed: 1.0,
+                speed_mult: 0.95,
+                armor: 0.0,
+                heat_mult: 0.72,
+                crit: 0.0,
             },
         }
     }
@@ -706,11 +917,99 @@ impl Character {
     pub fn code(self) -> &'static str {
         match self {
             Character::Apprentice => "apprentice",
+            Character::Rigger => "rigger",
+            Character::Sparky => "sparky",
             Character::Welder => "welder",
+            Character::Stoker => "stoker",
         }
     }
 
     pub fn from_code(code: &str) -> Option<Character> {
         CHARACTERS.into_iter().find(|c| c.code() == code)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gear(ids: &[WeaponId]) -> Vec<WeaponInst> {
+        ids.iter().map(|id| WeaponInst::new(*id, 1)).collect()
+    }
+
+    #[test]
+    fn every_weapon_belongs_to_exactly_one_set() {
+        let mut counts = [0usize; 3];
+        for id in WEAPONS {
+            counts[id.set().index()] += 1;
+        }
+        assert_eq!(counts, [5, 5, 4], "toolbox, smelter and heavy weapons");
+    }
+
+    #[test]
+    fn sets_pay_off_at_two_four_and_six_pieces() {
+        assert_eq!(
+            set_bonus(&gear(&[WeaponId::Rivet])),
+            SetBonus::default(),
+            "one piece is not a set"
+        );
+        let two = set_bonus(&gear(&[WeaponId::Rivet, WeaponId::Nailgun]));
+        assert!(two.attack_speed > 1.0 && two.damage == 1.0 && two.heat_gain == 1.0);
+        let four = set_bonus(&gear(&[
+            WeaponId::Torch,
+            WeaponId::Flamer,
+            WeaponId::Molotov,
+            WeaponId::ArcWelder,
+        ]));
+        assert!(four.heat_gain < 0.95, "four smelter weapons run cooler");
+        let six = set_bonus(&gear(&[
+            WeaponId::Hammer,
+            WeaponId::Anvil,
+            WeaponId::Rail,
+            WeaponId::Harpoon,
+            WeaponId::Hammer,
+            WeaponId::Anvil,
+        ]));
+        assert!(six.damage > 1.3, "six heavy weapons hit much harder");
+        assert_eq!(set_counts(&gear(&[WeaponId::Saw, WeaponId::Drill, WeaponId::Rail])), [2, 0, 1]);
+        assert_eq!((set_tier(0), set_tier(1), set_tier(2), set_tier(3), set_tier(4), set_tier(6)), (0, 0, 1, 1, 2, 3));
+    }
+
+    #[test]
+    fn the_new_stats_are_capped_and_scale_sanely() {
+        let mut build = Build::default();
+        assert_eq!(build.dodge_chance(), 0.0);
+        assert_eq!(build.lifesteal_chance(), 0.0);
+        assert_eq!(build.luck(), 0);
+        build.add(Stat::Dodge, 30);
+        build.add(Stat::Lifesteal, 30);
+        build.add(Stat::Luck, 4);
+        assert_eq!(build.dodge_chance(), 0.5);
+        assert_eq!(build.lifesteal_chance(), 0.5);
+        assert_eq!(build.luck(), 4);
+        assert!((build.luck_mult() - 1.16).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_roster_has_three_free_robots_and_two_to_unlock() {
+        let mut codes: Vec<&str> = CHARACTERS.iter().map(|c| c.code()).collect();
+        codes.sort();
+        codes.dedup();
+        assert_eq!(codes.len(), CHARACTERS.len());
+        let free: Vec<Character> = CHARACTERS
+            .iter()
+            .copied()
+            .filter(|c| c.def().unlock.is_none())
+            .collect();
+        assert_eq!(free.len(), 3);
+        for character in CHARACTERS {
+            let def = character.def();
+            assert!(!def.weapons.is_empty());
+            assert!(def.hp > 0.0 && def.cooling > 0.0 && def.damage_mult > 0.0);
+            assert_eq!(Character::from_code(character.code()), Some(character));
+            if let Some(unlock) = def.unlock {
+                assert!(UNLOCKS.contains(&unlock));
+            }
+        }
     }
 }

@@ -8,7 +8,9 @@
 use crate::draw;
 use crate::fx::Fx;
 use crate::gfx::{self, rgb, Align, View, H, W};
-use forge_core::content::{Build, Character, Stat, WeaponInst, ARENA_H, ARENA_W, LAST_WAVE};
+use forge_core::content::{
+    set_counts, set_tier, Build, Character, Stat, WeaponInst, ARENA_H, ARENA_W, LAST_WAVE,
+};
 use forge_core::game::{Game, Intent, Phase};
 use forge_core::meta::Meta;
 use forge_core::sim::{Carry, Run, WaveInput};
@@ -74,8 +76,19 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 best_wave: 9,
                 runs: 4,
                 wins: 0,
-                unlocked: [false; 4],
+                unlocked: [false; 5],
             };
+            (game, fx, 4)
+        }
+        "character" => {
+            game.meta = Meta {
+                cores: 18,
+                best_wave: 9,
+                runs: 4,
+                wins: 0,
+                unlocked: [true, false, false, true, false],
+            };
+            step(&mut game, &mut fx, &Intent { confirm: true, ..Intent::default() });
             (game, fx, 4)
         }
         "unlocks" => {
@@ -84,7 +97,7 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 best_wave: 11,
                 runs: 6,
                 wins: 0,
-                unlocked: [true, false, false, false],
+                unlocked: [true, false, false, false, false],
             };
             step(&mut game, &mut fx, &Intent { down: true, ..Intent::default() });
             step(&mut game, &mut fx, &Intent { confirm: true, ..Intent::default() });
@@ -95,12 +108,37 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
             (game, fx, 4)
         }
         "shop" => {
-            play(&mut game, &mut fx, |game| game.phase == Phase::Shop && game.next_wave >= 5, 60.0);
+            // Play on until a set bonus is live, so the picture shows the three
+            // set chips with one of them lit.
+            play(&mut game, &mut fx, |game| {
+                game.phase == Phase::Shop
+                    && game.next_wave >= 5
+                    && game
+                        .carry
+                        .as_ref()
+                        .is_some_and(|carry| set_counts(&carry.weapons).iter().any(|&n| set_tier(n) > 0))
+            }, 60.0);
+            // Leave the cursor on something still for sale, not the copy just bought.
+            let focus = game.shop.as_ref().and_then(|shop| {
+                let carry = game.carry.as_ref()?;
+                (0..shop.offers.len())
+                    .find(|&index| shop.can_buy(index, &carry.weapons, carry.materials).is_ok())
+                    .or_else(|| (0..shop.offers.len()).find(|&index| !shop.offers[index].sold))
+            });
+            if let Some(index) = focus {
+                game.cursor = index;
+            }
             (game, fx, 4)
         }
         "wave" | "cover" => {
+            // The seventh wave brings the first three-piece elite wave; catch a
+            // moment between jams with the gauge warm so the weapons are live
+            // and the signature heat bar is on show in the picture.
             play(&mut game, &mut fx, |game| {
-                game.run.as_ref().is_some_and(|run| run.wave >= 8 && run.elapsed > 20.0)
+                game.run.as_ref().is_some_and(|run| {
+                    let heat = run.player.heat.value;
+                    run.wave >= 7 && run.elapsed > 20.0 && !run.player.heat.is_jammed() && (35.0..=88.0).contains(&heat)
+                })
             }, 60.0);
             (game, fx, 4)
         }

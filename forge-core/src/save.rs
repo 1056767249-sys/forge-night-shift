@@ -8,7 +8,10 @@ use std::collections::HashMap;
 use std::fmt::Display;
 use std::str::FromStr;
 
-pub const SAVE_VERSION: u32 = 1;
+/// Version 2 added the three new stats and the Stoker unlock. Version 1 saves
+/// still load: the missing stat levels start at zero and the new unlock at
+/// locked.
+pub const SAVE_VERSION: u32 = 2;
 const HEADER: &str = "forge-night-shift";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,7 +38,7 @@ pub fn encode(data: &SaveData) -> String {
     let mut out = String::new();
     out.push_str(&format!("{HEADER}={SAVE_VERSION}\n"));
     out.push_str(&format!("cores={}\n", data.meta.cores));
-    out.push_str(&format!("unlocked={}\n", flags(data.meta.unlocked)));
+    out.push_str(&format!("unlocked={}\n", flags(&data.meta.unlocked)));
     out.push_str(&format!("best_wave={}\n", data.meta.best_wave));
     out.push_str(&format!("runs={}\n", data.meta.runs));
     out.push_str(&format!("wins={}\n", data.meta.wins));
@@ -75,10 +78,10 @@ pub fn decode(text: &str) -> Result<SaveData, String> {
         fields.insert(key, value);
     }
     let version: u32 = field(&fields, HEADER)?;
-    if version != SAVE_VERSION {
-        return Err(format!("save version {version} is not {SAVE_VERSION}"));
+    if version == 0 || version > SAVE_VERSION {
+        return Err(format!("save version {version} is not supported"));
     }
-    let unlocked = flags_to_array(raw(&fields, "unlocked")?)?;
+    let unlocked = flags_to_array(raw(&fields, "unlocked")?, version)?;
     let meta = Meta {
         cores: field(&fields, "cores")?,
         unlocked,
@@ -88,12 +91,12 @@ pub fn decode(text: &str) -> Result<SaveData, String> {
     };
     let run = match fields.get("run") {
         None => None,
-        Some(_) => Some(decode_run(&fields)?),
+        Some(_) => Some(decode_run(&fields, version)?),
     };
     Ok(SaveData { meta, run })
 }
 
-fn decode_run(fields: &HashMap<&str, &str>) -> Result<RunSave, String> {
+fn decode_run(fields: &HashMap<&str, &str>, version: u32) -> Result<RunSave, String> {
     let next_wave: u32 = field(fields, "run.next_wave")?;
     if next_wave == 0 || next_wave > LAST_WAVE {
         return Err(format!("run.next_wave {next_wave} is out of range"));
@@ -102,8 +105,10 @@ fn decode_run(fields: &HashMap<&str, &str>) -> Result<RunSave, String> {
     let character = Character::from_code(character_code)
         .ok_or_else(|| format!("unknown character {character_code}"))?;
     let levels: Vec<u8> = numbers_to_vec(raw(fields, "run.build")?)?;
-    if levels.len() != STATS.len() {
-        return Err("run.build needs one level per stat".to_string());
+    // Version 1 knew twelve stats; the three added later start at zero.
+    let expected = if version <= 1 { 12 } else { STATS.len() };
+    if levels.len() != expected {
+        return Err(format!("run.build needs {expected} levels"));
     }
     let mut build = Build::default();
     for (slot, level) in build.levels.iter_mut().zip(levels) {
@@ -199,15 +204,17 @@ fn decode_offers(text: &str) -> Result<Vec<Offer>, String> {
     Ok(offers)
 }
 
-fn flags(unlocked: [bool; 4]) -> String {
+fn flags(unlocked: &[bool]) -> String {
     unlocked.iter().map(|flag| if *flag { '1' } else { '0' }).collect()
 }
 
-fn flags_to_array(text: &str) -> Result<[bool; 4], String> {
-    if text.len() != 4 || !text.chars().all(|c| c == '0' || c == '1') {
+fn flags_to_array(text: &str, version: u32) -> Result<[bool; crate::content::UNLOCKS.len()], String> {
+    // Version 1 knew four unlocks; the Stoker starts locked.
+    let expected = if version <= 1 { 4 } else { crate::content::UNLOCKS.len() };
+    if text.len() != expected || !text.chars().all(|c| c == '0' || c == '1') {
         return Err(format!("broken unlocked flags {text}"));
     }
-    let mut unlocked = [false; 4];
+    let mut unlocked = [false; crate::content::UNLOCKS.len()];
     for (slot, flag) in unlocked.iter_mut().zip(text.chars()) {
         *slot = flag == '1';
     }
@@ -313,10 +320,31 @@ mod tests {
         let text = encode(&sample());
         let broken = text.replace("run.next_wave=9", "run.next_wave=99");
         assert!(decode(&broken).is_err());
-        let broken = text.replace("unlocked=1001", "unlocked=10");
+        let broken = text.replace("unlocked=10010", "unlocked=10");
         assert!(decode(&broken).is_err());
         let broken = text.replace("hammer:1", "hammer:9");
         assert!(decode(&broken).is_err());
+    }
+
+    #[test]
+    fn a_version_one_save_still_loads_with_the_new_columns_empty() {
+        let old = "forge-night-shift=1\ncores=17\nunlocked=1010\nbest_wave=9\nruns=3\nwins=0\n\
+                   run=1\nrun.seed=42\nrun.next_wave=5\nrun.character=welder\nrun.hp=20\n\
+                   run.materials=33\nrun.build=1,2,3,4,5,6,7,8,9,10,11,12\n\
+                   run.weapons=torch:2,hammer:1\nrun.offers=\nrun.rerolls=0\nrun.repaired=0\n";
+        let data = decode(old).expect("a version 1 save loads");
+        assert_eq!(data.meta.cores, 17);
+        assert_eq!(data.meta.unlocked, [true, false, true, false, false]);
+        let run = data.run.clone().expect("the run comes along");
+        assert_eq!(run.character, Character::Welder);
+        assert_eq!(run.build.level(Stat::Material), 12);
+        assert_eq!(run.build.level(Stat::Dodge), 0);
+        assert_eq!(run.build.level(Stat::Lifesteal), 0);
+        assert_eq!(run.build.level(Stat::Luck), 0);
+        assert_eq!(run.weapons.len(), 2);
+        // Saving it again writes the current version and keeps the same run.
+        let round = decode(&encode(&data)).unwrap();
+        assert_eq!(round, data);
     }
 
     #[test]

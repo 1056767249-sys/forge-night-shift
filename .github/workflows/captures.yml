@@ -49,7 +49,7 @@ jobs:
       - name: Capture the scenes
         run: |
           mkdir -p store/screenshots
-          for scene in wave heat boss shop levelup unlocks title; do
+          for scene in character wave heat boss shop levelup unlocks title; do
             xvfb-run -a -s "-screen 0 1920x1080x24" \
               ./target/release/forge-night-shift --capture store/screenshots --scene "$scene"
           done
