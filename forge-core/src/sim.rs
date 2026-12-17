@@ -102,6 +102,8 @@ pub struct Player {
     pub x: f32,
     pub y: f32,
     pub facing: (f32, f32),
+    /// True while the stick is held: the robot is walking this step.
+    pub moving: bool,
     pub hp: f32,
     pub max_hp: f32,
     pub materials: i32,
@@ -295,6 +297,7 @@ impl Run {
                 x: ARENA_W / 2.0,
                 y: ARENA_H / 2.0,
                 facing: (1.0, 0.0),
+                moving: false,
                 hp: carry.hp.clamp(1.0, max_hp),
                 max_hp,
                 materials: carry.materials,
@@ -467,7 +470,8 @@ impl Run {
             mx /= length;
             my /= length;
         }
-        if length > 0.05 {
+        self.player.moving = length > 0.05;
+        if self.player.moving {
             self.player.facing = (mx / length.min(1.0), my / length.min(1.0));
         }
         let speed = BASE_SPEED * self.speed_mult();
@@ -1854,7 +1858,7 @@ mod tests {
         carry.items = vec![ItemId::Apron];
         // The apron lifts the ceiling by 30%; carried hp is not silently healed.
         carry.hp = items::max_hp(&carry.build, &carry.items, Character::Apprentice.def().hp);
-        let mut run = Run::new(5, 1, Character::Apprentice, carry);
+        let run = Run::new(5, 1, Character::Apprentice, carry);
         assert!((run.player.max_hp - 52.0).abs() < 0.01);
         assert!((run.player.hp - 52.0).abs() < 0.01);
 

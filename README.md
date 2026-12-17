@@ -36,7 +36,11 @@ Original game: its characters, art, sound and levels are the project's own.
   price, swaps a bought weapon into a full rack, and lets you lock one offer
   across a reroll or wave; hearts from plain slag and crates from elites and the
   boss (a crate gives a missing item, or scrap when you own them all); permanent
-  unlocks kept between runs; English and Simplified Chinese; synthesized sound
+  unlocks kept between runs; five robots, eight slag kinds and the Furnace
+  Heart all drawn as multi-frame pixel animations (walk cycles, hops, blinking,
+  swinging weapons, a pulsing boss); a short four-panel opening film that slides
+  by before the first wave and can be skipped with any face button; English and
+  Simplified Chinese; synthesized sound
   effects; and a looping toy-workshop soundtrack that gets faster for the boss.
 - **Not in the first version:** achievements, multiplayer, rumble, touch, and
   third-party art.
@@ -51,7 +55,7 @@ Original game: its characters, art, sound and levels are the project's own.
 | Path | Holds |
 |---|---|
 | `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, items, heat, waves, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
-| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound and the looping workshop tune (both generated in `src/audio.rs`), and the capture mode that renders the Store's screenshots. Cute pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
+| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound and the looping workshop tune (both generated in `src/audio.rs`), the opening film in `src/intro.rs`, and the capture mode that renders the Store's screenshots. Cute multi-frame pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
 | `scripts/` | `dev.sh` (the entry point), the device build and the packer. |
 | `store/` | The Store listing: icon, cover, screenshots and the about pages. |
 | `gizlet.toml` | What the Store and the devices read. |
@@ -74,7 +78,8 @@ tests the whole rule set.
 The Store's icon, cover and screenshots are rendered by the game itself:
 `forge-night-shift --capture <dir> --scene <name>` plays to a scene and writes
 `<dir>/<name>.png` (`icon`, `cover`, `title`, `character`, `unlocks`, `levelup`,
-`shop`, `treasure`, `wave`, `heat`, `endless`, `pause`, `boss`). `.github/workflows/captures.yml` runs
+`shop`, `treasure`, `wave`, `heat`, `endless`, `pause`, `boss`, `intro`, plus
+`intro0`–`intro3` for each panel of the opening film). `.github/workflows/captures.yml` runs
 them on a virtual display and uploads the pictures for review. `forge-night-shift --music-wav
 <file>` writes the synthesized background tune to a WAV file for listening
 offline.

@@ -20,6 +20,7 @@ mod font;
 mod fx;
 mod gfx;
 mod input;
+mod intro;
 mod sprites;
 mod weapon_art;
 
@@ -109,6 +110,8 @@ fn main() {
     // Button presses wait here until a simulation step takes them, so a press
     // is never dropped on a frame that runs no step.
     let mut pending = Intent::default();
+    // The opening film plays over the frozen first wave.
+    let mut film: Option<intro::Intro> = None;
 
     while !unsafe { ffi::WindowShouldClose() } {
         let dt = unsafe { ffi::GetFrameTime() }.min(0.1);
@@ -126,30 +129,53 @@ fn main() {
         pending.pause |= intent.pause;
         pending.move_x = intent.move_x;
         pending.move_y = intent.move_y;
-        if !KMS && game.phase == Phase::Wave && !game.paused && !unsafe { ffi::IsWindowFocused() } {
+        if film.is_none() && !KMS && game.phase == Phase::Wave && !game.paused && !unsafe { ffi::IsWindowFocused() } {
             pending.pause = true;
         }
 
         let cursor = game.cursor;
-        clock += dt;
-        while clock >= DT {
-            let events = game.update(&pending);
-            let at = game
-                .run
-                .as_ref()
-                .map_or((ARENA_W / 2.0, ARENA_H / 2.0), |run| (run.player.x, run.player.y));
-            for event in &events {
-                fx.on_event(event, at.0, at.1);
-                if let Some((sfx, volume)) = audio::sfx_for(event) {
-                    audio.play(sfx, volume);
+        if let Some(play) = film.as_mut() {
+            // Any face button ends the film early and lets the shift begin.
+            let skip = intent.confirm || intent.back || intent.pause;
+            if play.update(dt, skip) {
+                film = None;
+                clock = 0.0;
+                pending = Intent {
+                    move_x: intent.move_x,
+                    move_y: intent.move_y,
+                    ..Intent::default()
+                };
+            }
+        } else {
+            clock += dt;
+            while clock >= DT {
+                let before = game.phase;
+                let events = game.update(&pending);
+                let at = game
+                    .run
+                    .as_ref()
+                    .map_or((ARENA_W / 2.0, ARENA_H / 2.0), |run| (run.player.x, run.player.y));
+                for event in &events {
+                    fx.on_event(event, at.0, at.1);
+                    if let Some((sfx, volume)) = audio::sfx_for(event) {
+                        audio.play(sfx, volume);
+                    }
+                }
+                pending = Intent {
+                    move_x: pending.move_x,
+                    move_y: pending.move_y,
+                    ..Intent::default()
+                };
+                clock -= DT;
+                if before != Phase::Wave
+                    && game.phase == Phase::Wave
+                    && game.run.as_ref().is_some_and(|run| run.wave == 1)
+                {
+                    film = Some(intro::Intro::new());
+                    clock = 0.0;
+                    break;
                 }
             }
-            pending = Intent {
-                move_x: pending.move_x,
-                move_y: pending.move_y,
-                ..Intent::default()
-            };
-            clock -= DT;
         }
         if game.cursor != cursor {
             audio.play(Sfx::Move, 0.5);
@@ -166,7 +192,11 @@ fn main() {
             ffi::BeginDrawing();
             ffi::ClearBackground(gfx::rgb(BACKDROP));
         }
-        draw::frame(&game, &fx, view);
+        if let Some(play) = film.as_ref() {
+            intro::draw(&game, play, view);
+        } else {
+            draw::frame(&game, &fx, view);
+        }
         gfx::letterbox(view, gfx::rgb(BACKDROP));
         unsafe { ffi::EndDrawing() };
     }

@@ -234,6 +234,14 @@ pub enum Key {
     ItemFunnelDesc,
     ItemBrace,
     ItemBraceDesc,
+    IntroAct1,
+    IntroAct2,
+    IntroAct3,
+    IntroLine1,
+    IntroLine2,
+    IntroLine3,
+    IntroLine4,
+    IntroSkip,
 }
 
 pub fn tr(lang: Lang, key: Key) -> &'static str {
@@ -461,6 +469,14 @@ fn en(key: Key) -> &'static str {
         Key::ItemFunnelDesc => "+40% pickup range, +1 luck, -8% fire rate",
         Key::ItemBrace => "Steel Brace",
         Key::ItemBraceDesc => "+6% lifesteal, -10% fire rate",
+        Key::IntroAct1 => "NIGHTFALL",
+        Key::IntroAct2 => "THE FLOOR",
+        Key::IntroAct3 => "THE BREACH",
+        Key::IntroLine1 => "Midnight. The foundry wakes up.",
+        Key::IntroLine2 => "Every shift, someone has to keep the fires lit.",
+        Key::IntroLine3 => "Tonight, the fires are not staying in the furnace.",
+        Key::IntroLine4 => "One more night on the floor.",
+        Key::IntroSkip => "B: skip",
     }
 }
 
@@ -682,5 +698,13 @@ fn zh(key: Key) -> &'static str {
         Key::ItemFunnelDesc => "拾取范围 +40%，运气 +1，攻速 -8%",
         Key::ItemBrace => "钢护腕",
         Key::ItemBraceDesc => "回血 +6%，攻速 -10%",
+        Key::IntroAct1 => "入夜",
+        Key::IntroAct2 => "车间",
+        Key::IntroAct3 => "炉裂",
+        Key::IntroLine1 => "午夜。熔炉工厂醒了。",
+        Key::IntroLine2 => "每个夜班，总得有人守着炉火。",
+        Key::IntroLine3 => "今晚，炉火不肯待在炉子里了。",
+        Key::IntroLine4 => "车间里，又是漫长的一夜。",
+        Key::IntroSkip => "B：跳过",
     }
 }

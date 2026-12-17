@@ -8,6 +8,7 @@
 use crate::draw;
 use crate::fx::Fx;
 use crate::gfx::{self, rgb, Align, View, H, W};
+use crate::intro::{self, Intro};
 use forge_core::content::{
     set_counts, set_tier, Build, Character, Stat, WeaponInst, ARENA_H, ARENA_W, LAST_WAVE,
 };
@@ -38,6 +39,7 @@ pub fn scene_size(scene: &str) -> (i32, i32) {
 /// `<dir>/<scene>.png`. The window must be the size [`scene_size`] gives.
 pub fn run(dir: &str, scene: &str, lang: Lang) {
     let (game, fx, frames) = setup(scene, lang);
+    let film = intro_scene(scene);
     let _ = std::fs::create_dir_all(dir);
     eprintln!("forge-night-shift: {scene}: {}", describe(&game));
     let dir = Path::new(dir);
@@ -49,6 +51,7 @@ pub fn run(dir: &str, scene: &str, lang: Lang) {
             match scene {
                 "icon" => icon(View::fit(512.0, 512.0, sw, sh, dpi)),
                 "cover" => cover(&game, &fx, sw, sh, dpi),
+                _ if film.is_some() => intro::draw(&game, film.as_ref().unwrap(), View::fit(W, H, sw, sh, dpi)),
                 _ => draw::frame(&game, &fx, View::fit(W, H, sw, sh, dpi)),
             }
             if left == 0 {
@@ -170,13 +173,21 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
             (game, fx, 4)
         }
         "wave" | "cover" => {
-            // The seventh wave brings the first three-piece elite wave; catch a
-            // moment between jams with the gauge warm so the weapons are live
-            // and the signature heat bar is on show in the picture.
+            // Catch a busy beat: several slag closing in, the gauge warm and
+            // the weapons live, so the crowd and the heat bar are both on show.
             play(&mut game, &mut fx, |game| {
                 game.run.as_ref().is_some_and(|run| {
+                    let near = run
+                        .enemies
+                        .iter()
+                        .filter(|enemy| (enemy.x - run.player.x).hypot(enemy.y - run.player.y) < 230.0)
+                        .count();
                     let heat = run.player.heat.value;
-                    run.wave >= 7 && run.elapsed > 20.0 && !run.player.heat.is_jammed() && (35.0..=88.0).contains(&heat)
+                    run.wave >= 6
+                        && run.elapsed > 14.0
+                        && near >= 4
+                        && !run.player.heat.is_jammed()
+                        && (35.0..=88.0).contains(&heat)
                 })
             }, 60.0);
             (game, fx, 4)
@@ -247,6 +258,18 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
         }
         _ => (game, fx, 4),
     }
+}
+
+/// The opening film frozen at a chosen beat, for the scenes that show it.
+fn intro_scene(scene: &str) -> Option<Intro> {
+    let time = match scene {
+        "intro0" => 1.9,
+        "intro1" => 5.1,
+        "intro2" | "intro" => 9.75,
+        "intro3" => 12.4,
+        _ => return None,
+    };
+    Some(Intro::at(time))
 }
 
 /// What the picture shows, for the build log.

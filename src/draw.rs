@@ -320,77 +320,295 @@ fn glyph_color(glyph: ItemGlyph) -> Color {
     }
 }
 
+/// One creature's pose for this frame: which sprite frame to show, how far it
+/// lifts off the floor, its tilt in degrees and its vertical squash.
+struct Motion {
+    frame: usize,
+    bob: f32,
+    tilt: f32,
+    squash: f32,
+}
+
+/// Picks the idle/walk cycle frame from a four-beat loop [0, 1, 0, 3] unless
+/// the creature is due for a blink (frame 2) right now.
+fn cycle_frame(clock: f32, fps: f32, blink: bool) -> usize {
+    if blink {
+        2
+    } else {
+        [0, 1, 0, 3][((clock * fps) as i32).rem_euclid(4) as usize]
+    }
+}
+
+/// Every slag creature moves in its own way: slimes squish and hop, cinders
+/// bounce, sparks spin, brutes stomp, shields rock, splitters wobble and
+/// embers drift. The beat comes from the game clock plus the enemy id so a
+/// crowd never moves in lockstep.
+fn enemy_motion(enemy: &Enemy, time: f32) -> Motion {
+    use forge_core::EnemyKind::*;
+    let id = enemy.id as f32;
+    let t = time + id * 0.37;
+    let r = enemy.radius;
+    // A quick blink once every couple of seconds, staggered per creature.
+    let blink = ((time * 0.43 + id * 0.29).fract()) < 0.06;
+    match enemy.kind {
+        Slag => {
+            let s = (t * 6.2).sin();
+            Motion {
+                frame: cycle_frame(t, 6.0, blink),
+                bob: -s.abs() * r * 0.16,
+                tilt: (t * 3.1).sin() * 4.0,
+                squash: 1.0 + s * 0.07,
+            }
+        }
+        Cinder => {
+            let s = (t * 7.4).sin();
+            Motion {
+                frame: cycle_frame(t, 8.0, blink),
+                bob: -s.abs() * r * 0.32,
+                tilt: (t * 4.1).sin() * 5.0,
+                squash: 1.0 + 0.08 * (t * 7.4 + 1.1).sin(),
+            }
+        }
+        Spark => {
+            // A live spark never sits still: it spins and crackles.
+            Motion {
+                frame: [0, 1, 0, 3][((t * 13.0) as i32).rem_euclid(4) as usize],
+                bob: (t * 5.6).sin() * r * 0.12,
+                tilt: (t * 250.0) % 360.0,
+                squash: 1.0 + 0.08 * (t * 11.0).sin(),
+            }
+        }
+        Brute => {
+            // Slow, heavy stomping, leaning from side to side.
+            let stomp = (t * 4.4).sin();
+            Motion {
+                frame: cycle_frame(t, 4.5, blink),
+                bob: -stomp.abs() * r * 0.14,
+                tilt: (t * 2.2).sin() * 3.5,
+                squash: 1.0 + 0.045 * (t * 8.8 + 0.7).sin(),
+            }
+        }
+        Molten => {
+            let s = (t * 3.3).sin();
+            Motion {
+                frame: cycle_frame(t, 4.0, blink),
+                bob: -s * r * 0.06,
+                tilt: (t * 1.7).sin() * 2.5,
+                squash: 1.0 + 0.05 * s,
+            }
+        }
+        Shield => {
+            // Marches with a stiff rock, like a heavy tin toy.
+            let s = (t * 5.2).sin();
+            Motion {
+                frame: cycle_frame(t, 5.0, blink),
+                bob: -s.abs() * r * 0.09,
+                tilt: (t * 2.6).sin() * 5.5,
+                squash: 1.0 + 0.035 * (t * 10.4).sin(),
+            }
+        }
+        Splitter => {
+            // Trembles, about to burst.
+            let s = (t * 6.8).sin();
+            Motion {
+                frame: cycle_frame(t, 7.0, blink),
+                bob: -s.abs() * r * 0.12,
+                tilt: s * 8.0,
+                squash: 1.0 + 0.05 * (t * 6.8 + 0.8).sin(),
+            }
+        }
+        Ember => {
+            // Floats and sways like a little paper lantern.
+            let s = (t * 2.6).sin();
+            Motion {
+                frame: cycle_frame(t, 4.0, blink),
+                bob: s * r * 0.22,
+                tilt: (t * 1.3).sin() * 3.5,
+                squash: 1.0 + 0.04 * (t * 2.6 + 1.0).sin(),
+            }
+        }
+        Boss => Motion { frame: 0, bob: 0.0, tilt: 0.0, squash: 1.0 },
+    }
+}
+
 fn enemy_shape(enemy: &Enemy, time: f32) {
     if enemy.kind == forge_core::EnemyKind::Boss {
         boss_shape(enemy, time);
         return;
     }
     let (_, hot) = enemy_colors(enemy.kind);
-    let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
-    // Spark and molten slag carry a small light; the grid is the character.
+    let (x, r) = (enemy.x, enemy.radius);
+    let motion = enemy_motion(enemy, time);
+    let y = enemy.y + motion.bob;
+    // Spark, molten slag and the two glowing creatures carry a small light.
     match enemy.kind {
         forge_core::EnemyKind::Spark | forge_core::EnemyKind::Molten => {
-            gfx::additive(|| gfx::glow(x, y, r * 2.3, gfx::fade(hot, 0.3)));
+            let flicker = 0.5 + 0.5 * (time * 9.0 + enemy.id as f32).sin();
+            gfx::additive(|| gfx::glow(x, y, r * 2.3, gfx::fade(hot, 0.24 + 0.12 * flicker)));
         }
         forge_core::EnemyKind::Cinder => {
-            gfx::additive(|| gfx::glow(x, y, r * 1.9, gfx::fade(hot, 0.2)));
+            let flicker = 0.5 + 0.5 * (time * 8.0 + enemy.id as f32).sin();
+            gfx::additive(|| gfx::glow(x, y, r * 1.9, gfx::fade(hot, 0.16 + 0.1 * flicker)));
         }
         forge_core::EnemyKind::Ember => {
-            gfx::additive(|| gfx::glow(x, y, r * 2.2, gfx::fade(hot, 0.24)));
+            let breathe = 0.5 + 0.5 * (time * 2.6 + enemy.id as f32 * 0.7).sin();
+            gfx::additive(|| gfx::glow(x, y, r * 2.2, gfx::fade(hot, 0.18 + 0.12 * breathe)));
         }
         _ => {}
     }
     // A sprite is a little larger than the collision circle so the art reads.
     let d = r * 2.7;
-    let bob = (time * 2.4 + enemy.id as f32 * 0.7).sin() * r * 0.05;
     if enemy.elite {
         let pulse = 0.5 + 0.5 * (time * 5.0 + enemy.id as f32).sin();
         // Outside the sprite's own footprint (2.7r across) so the gold hoop reads as a whole ring.
         gfx::additive(|| gfx::glow(x, y, r * 2.6, gfx::fade(rgb(GOLD), 0.2 + 0.16 * pulse)));
-        gfx::ring(x, y + bob, r * 1.42, r * 1.58, 0.0, 360.0, gfx::fade(rgb(GOLD), 0.78 + 0.22 * pulse));
-        gfx::ring(x, y + bob, r * 1.63, r * 1.70, 0.0, 360.0, gfx::fade(rgb(0xFFFFFF), 0.35 + 0.3 * pulse));
+        gfx::ring(x, y, r * 1.42, r * 1.58, 0.0, 360.0, gfx::fade(rgb(GOLD), 0.78 + 0.22 * pulse));
+        gfx::ring(x, y, r * 1.63, r * 1.70, 0.0, 360.0, gfx::fade(rgb(0xFFFFFF), 0.35 + 0.3 * pulse));
+        // Two sparks chasing each other round the hoop.
+        for k in 0..2 {
+            let a = time * 3.2 + enemy.id as f32 + k as f32 * PI;
+            gfx::additive(|| {
+                gfx::glow(x + a.cos() * r * 1.55, y + a.sin() * r * 1.55, 7.0, gfx::fade(rgb(0xFFFFFF), 0.75));
+            });
+        }
     }
-    sprites::draw(sprites::enemy(enemy.kind), x, y + bob, d, gfx::rgb(0xFFFFFF), enemy.flash);
+    sprites::draw_anim_ex(
+        sprites::enemy(enemy.kind),
+        motion.frame,
+        x,
+        y,
+        d,
+        motion.tilt,
+        motion.squash,
+        gfx::rgb(0xFFFFFF),
+        enemy.flash,
+    );
 }
 
 fn boss_shape(enemy: &Enemy, time: f32) {
     let (_, hot) = enemy_colors(enemy.kind);
-    let pulse = 0.5 + 0.5 * (time * (2.0 + enemy.phase as f32 * 1.5)).sin();
-    let (x, y, r) = (enemy.x, enemy.y, enemy.radius);
-    gfx::additive(|| gfx::glow(x, y, r * 2.4, gfx::fade(hot, 0.2 + 0.18 * pulse)));
+    let rage = enemy.phase as f32;
+    // The furnace heart beats faster and hits harder with every phase.
+    let beat = 2.0 + rage * 1.6;
+    let pulse = 0.5 + 0.5 * (time * beat).sin();
+    let (x, r) = (enemy.x, enemy.radius);
+    // From the second phase on the whole frame trembles with barely held fire.
+    let quake = if enemy.phase >= 2 { 0.8 + 0.35 * rage } else { 0.0 };
+    let jx = (time * 41.0).sin() * quake;
+    let jy = (time * 33.0 + 1.3).sin() * quake * 0.6;
+    let bob = (time * beat * 0.5).sin() * r * 0.03;
+    let tilt = (time * 1.7).sin() * 1.4 + (time * 29.0).sin() * quake * 1.3;
+    let squash = 1.0 + 0.045 * (time * beat).sin();
+    let y = enemy.y + bob + jy;
+    gfx::additive(|| gfx::glow(x + jx, y, r * 2.4, gfx::fade(hot, 0.18 + 0.2 * pulse)));
     // The furnace-heart keeps a pulsing core halo over its pixel face.
-    gfx::ring(x, y, r * 1.02, r * 1.12, 0.0, 360.0, gfx::fade(hot, 0.4 + 0.4 * pulse));
+    gfx::ring(x + jx, y, r * 1.02, r * 1.12, 0.0, 360.0, gfx::fade(hot, 0.4 + 0.4 * pulse));
+    // Embers spiralling up off its crown.
+    gfx::additive(|| {
+        for k in 0..6u32 {
+            let seed = k as f32 * 1.7;
+            let rise = (time * (0.55 + 0.06 * (k % 3) as f32) + seed * 0.31).fract();
+            let a = time * 1.3 + seed;
+            let ex = x + jx + a.cos() * r * (1.15 - rise * 0.35);
+            let ey = y - r * 0.95 - rise * r * 0.9 + a.sin() * 5.0;
+            let life = (1.0 - rise).min(rise * 6.0).clamp(0.0, 1.0);
+            gfx::glow(ex, ey, 5.0 + 3.0 * life, gfx::fade(rgb(0xFFB35C), 0.6 * life));
+        }
+    });
+    let frame = [0, 1, 2, 3][((time * (5.0 + rage * 1.5)) as i32).rem_euclid(4) as usize];
     let d = r * 2.5;
-    sprites::draw(sprites::enemy(enemy.kind), x, y, d, gfx::rgb(0xFFFFFF), enemy.flash);
+    sprites::draw_anim_ex(
+        sprites::enemy(forge_core::EnemyKind::Boss),
+        frame,
+        x + jx,
+        y,
+        d,
+        tilt,
+        squash,
+        gfx::rgb(0xFFFFFF),
+        enemy.flash,
+    );
 }
 
 fn player_shape(run: &Run, time: f32) {
     let player = &run.player;
     let (x, y) = (player.x, player.y);
     let heat = player.heat.value / HEAT_MAX;
-    let core = if player.heat.is_jammed() || player.heat.is_overheated() {
+    let dazed = player.heat.is_jammed() || player.heat.is_overheated();
+    let overdriven = player.heat.is_overdriven();
+    let core = if dazed {
         rgb(RED)
-    } else if player.heat.is_overdriven() {
+    } else if overdriven {
         rgb(0xFFFFFF)
     } else {
         gfx::mix(rgb(0xFFB35C), rgb(0xFF4A2A), heat)
     };
-    // Ground shadow keeps the sprite planted in the foundry.
-    gfx::ellipse(x, y + PLAYER_RADIUS * 0.95, PLAYER_RADIUS * 1.0, PLAYER_RADIUS * 0.4, gfx::fade(rgb(0x000000), 0.35));
-    if player.heat.is_overdriven() {
+    // Robot animation: idle breathing with a blink, a waddling walk,
+    // excited hops while overdriven and a dizzy shiver when the furnace jams.
+    let (frame, bob, tilt, squash) = if dazed {
+        (4, 0.6, (time * 31.0).sin() * 3.2, 0.965 + 0.01 * (time * 18.0).sin())
+    } else if overdriven {
+        let hop = (time * 12.0).sin();
+        (
+            [1, 0, 2, 0][((time * 12.0) as usize) % 4],
+            -hop.abs() * 1.6,
+            player.facing.0 * 4.0,
+            1.0 + 0.05 * hop,
+        )
+    } else if player.moving {
+        let step = (time * 9.0).sin();
+        (
+            [1, 0, 2, 0][((time * 9.0) as usize) % 4],
+            -step.abs() * 1.4,
+            player.facing.0 * 5.0,
+            1.0 + 0.04 * step,
+        )
+    } else {
+        let blink = (time * 0.42).fract() < 0.055;
+        (
+            if blink { 3 } else { 0 },
+            (time * 2.4).sin() * 0.9,
+            0.0,
+            1.0 + 0.018 * (time * 2.4).sin(),
+        )
+    };
+    // Ground shadow keeps the sprite planted in the foundry; it tightens as it hops.
+    let shadow = PLAYER_RADIUS * (1.0 + bob * 0.035);
+    gfx::ellipse(x, y + PLAYER_RADIUS * 0.95, shadow, PLAYER_RADIUS * 0.4, gfx::fade(rgb(0x000000), 0.35));
+    if overdriven {
         let flicker = 0.35 + 0.15 * (time * 10.0).sin();
         gfx::additive(|| gfx::glow(x, y, 38.0, gfx::fade(rgb(FLAME), flicker)));
-    } else if heat > 0.3 {
+    } else if heat > 0.3 && !dazed {
         gfx::additive(|| gfx::glow(x, y, 16.0 + 14.0 * heat, gfx::fade(core, 0.35 * heat)));
     }
     let d = PLAYER_RADIUS * 2.9;
-    let bob = (time * 3.0).sin() * 1.2;
-    sprites::draw(sprites::player(run.character), x, y + bob, d, gfx::rgb(0xFFFFFF), 0.0);
+    sprites::draw_anim_ex(
+        sprites::player(run.character),
+        frame,
+        x,
+        y + bob,
+        d,
+        tilt,
+        squash,
+        gfx::rgb(0xFFFFFF),
+        0.0,
+    );
+    // A little puff of steam at the heels on every footfall.
+    if player.moving && !dazed && !overdriven {
+        let stride = (time * 9.0) % PI;
+        if stride < 0.5 {
+            let life = 1.0 - stride / 0.5;
+            let side = if ((time * 9.0 / PI) as usize) % 2 == 0 { -1.0 } else { 1.0 };
+            gfx::additive(|| {
+                gfx::glow(x + side * 7.0, y + PLAYER_RADIUS * 0.9, 4.0 + 3.0 * life, gfx::fade(rgb(0xFFE2B8), 0.3 * life));
+            });
+        }
+    }
     // Heat gauge lives on the robot: a ring that fills as the furnace heats.
     if heat > 0.02 {
         gfx::ring(x, y, PLAYER_RADIUS + 4.0, PLAYER_RADIUS + 6.5, -90.0, -90.0 + 360.0 * heat, core);
     }
-    if player.heat.is_jammed() || player.heat.is_overheated() {
+    if dazed {
         gfx::ring(x, y, PLAYER_RADIUS + 8.0, PLAYER_RADIUS + 10.0, 0.0, 360.0, gfx::fade(rgb(RED), 0.6));
     }
 }
@@ -843,8 +1061,18 @@ fn character(game: &Game, fx: &Fx) {
             // The robot's own rule: its name and what it changes.
             gfx::text(tr(lang, id.trait_name()), x + w / 2.0, y + 67.0, 12.0, rgb(GOLD), Align::Center);
             gfx::text_wrapped(tr(lang, id.trait_desc()), x + 8.0, y + 82.0, w - 16.0, 10.0, 12.0, rgb(TEXT), Align::Center);
-            // The robot itself, standing in the bottom-right corner.
-            sprites::draw(sprites::player(*id), x + w - 29.0, y + h - 29.0, 50.0, gfx::rgb(0xFFFFFF), 0.0);
+            // The robot itself, standing in the bottom-right corner: it
+            // breathes and blinks, and the selected card waddles a step.
+            let t = fx.time + index as f32 * 0.83;
+            let bob = (t * 2.6).sin() * 1.3;
+            let frame = if (t * 0.45).fract() < 0.06 {
+                3
+            } else if selected {
+                [1, 0, 2, 0][((t * 5.0) as usize) % 4]
+            } else {
+                0
+            };
+            sprites::draw_anim(sprites::player(*id), frame, x + w - 29.0, y + h - 29.0 + bob, 50.0, gfx::rgb(0xFFFFFF), 0.0);
             let weapon = def.weapons[0];
             gfx::rrect(x + 12.0, y + 139.0, 30.0, 30.0, 6.0, rgb(PANEL_HI));
             weapon_icon(weapon, x + 27.0, y + 154.0, 0.95, rgb(TEXT));
@@ -853,8 +1081,9 @@ fn character(game: &Game, fx: &Fx) {
             gfx::text(&stats, x + 47.0, y + 157.0, 10.0, rgb(DIM), Align::Left);
         } else {
             gfx::text(tr(lang, def.name), x + w / 2.0, y + 4.0, 19.0, gfx::fade(rgb(TEXT), 0.45), Align::Center);
-            // A dimmed silhouette of the robot, still waiting behind the lock.
-            sprites::draw(sprites::player(*id), x + w / 2.0, y + 82.0, 58.0, gfx::fade(rgb(0x8C7C76), 0.5), 0.0);
+            // A dimmed silhouette of the robot, drifting behind the lock.
+            let sway = (fx.time * 2.0 + index as f32 * 0.9).sin() * 1.4;
+            sprites::draw_anim(sprites::player(*id), 0, x + w / 2.0, y + 82.0 + sway, 58.0, gfx::fade(rgb(0x8C7C76), 0.5), 0.0);
             gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 116.0, 19.0, rgb(DIM), Align::Center);
             let unlock = def.unlock.map_or(0, |unlock| unlock.def().cost);
             let line = format!("{} {}", tr(lang, Key::HudCores), unlock);

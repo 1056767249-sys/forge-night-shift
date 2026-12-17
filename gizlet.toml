@@ -1,5 +1,5 @@
 id = "io.gizlet.forge-night-shift"
-version = "0.7.0"
+version = "0.8.0"
 kind = "app"
 name = "Forge Night Shift"
 category = "game"
@@ -19,6 +19,7 @@ screenshots = [
     "store/screenshots/levelup.png",
     "store/screenshots/unlocks.png",
     "store/screenshots/title.png",
+    "store/screenshots/intro.png",
 ]
 
 [names]
