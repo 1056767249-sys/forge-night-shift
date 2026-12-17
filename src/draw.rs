@@ -3,6 +3,7 @@
 
 use crate::fx::{enemy_colors, Fx};
 use crate::gfx::{self, rgb, Align, View, H, W};
+use crate::perf;
 use crate::sprites;
 use crate::weapon_art;
 use forge_core::content::{
@@ -90,6 +91,7 @@ fn world(game: &Game, fx: &Fx, view: View) {
         zoom: WORLD * view.zoom,
     };
     unsafe { ffi::BeginMode2D(camera) };
+    gfx::clear_lights();
     floor(fx.time);
     for pickup in &run.pickups {
         pickup_shape(pickup, fx.time);
@@ -122,8 +124,26 @@ fn world(game: &Game, fx: &Fx, view: View) {
         gfx::circle(bullet.x, bullet.y, bullet.radius + 2.5, rgb(0x4A0F1E));
         gfx::circle(bullet.x, bullet.y, bullet.radius, rgb(0xFF5C7A));
     }
-    fx.draw();
+    fx.draw_alpha();
+    // One additive pass for the floor light, every glowing creature, the
+    // player, hovering weapons and the effects, instead of one blend-mode
+    // switch per light source.
+    if gfx::has_lights() || fx.has_light() {
+        gfx::additive(|| {
+            gfx::flush_lights();
+            fx.draw_light();
+        });
+    }
+    fx.draw_notes();
     unsafe { ffi::EndMode2D() };
+}
+
+/// Warms the cached textures (floor, backdrop, every creature frame and
+/// weapon icon) before the first wave, so nothing uploads mid-fight.
+pub fn preload() {
+    let _ = floor_texture();
+    let _ = backdrop_texture();
+    sprites::preload();
 }
 
 // The foundry floor is static, so it is baked once into a texture. A frame
@@ -224,9 +244,9 @@ fn floor(time: f32) {
     // Only the furnace's slow breathing light stays dynamic.
     let (cx, cy) = (ARENA_W / 2.0, ARENA_H / 2.0);
     let pulse = 0.5 + 0.5 * (time * 1.6).sin();
-    gfx::additive(|| {
-        gfx::glow(cx, cy, 220.0, gfx::fade(rgb(0xFF6A2A), 0.06 + 0.05 * pulse));
-    });
+    if !perf::is_low() {
+        gfx::light(cx, cy, 220.0, gfx::fade(rgb(0xFF6A2A), 0.06 + 0.05 * pulse));
+    }
 }
 
 fn pickup_shape(pickup: &Pickup, time: f32) {
@@ -239,7 +259,7 @@ fn pickup_shape(pickup: &Pickup, time: f32) {
         PickupKind::Scrap => gfx::poly(x, y, 4, 5.5, 45.0, rgb(GOLD)),
         PickupKind::Heart => {
             let (hx, hy) = (x, y - 1.0 + bob);
-            gfx::additive(|| gfx::glow(hx, hy, 15.0, gfx::fade(rgb(0xFF5C7A), 0.25)));
+            gfx::light(hx, hy, 15.0, gfx::fade(rgb(0xFF5C7A), 0.25));
             gfx::circle(hx - 3.2, hy - 2.0, 3.7, rgb(0xFF5C7A));
             gfx::circle(hx + 3.2, hy - 2.0, 3.7, rgb(0xFF5C7A));
             gfx::poly(hx, hy + 3.6, 4, 5.0, 45.0, rgb(0xFF5C7A));
@@ -247,7 +267,7 @@ fn pickup_shape(pickup: &Pickup, time: f32) {
         }
         PickupKind::Crate => {
             let (cx, cy) = (x, y + bob);
-            gfx::additive(|| gfx::glow(cx, cy, 20.0, gfx::fade(rgb(GOLD), 0.22)));
+            gfx::light(cx, cy, 20.0, gfx::fade(rgb(GOLD), 0.22));
             gfx::rrect(cx - 8.0, cy - 8.0, 16.0, 16.0, 3.0, rgb(0x8A5A2E));
             gfx::rrect_lines(cx - 8.0, cy - 8.0, 16.0, 16.0, 3.0, 1.8, rgb(GOLD));
             gfx::rect(cx - 8.0, cy - 1.5, 16.0, 3.0, rgb(0x4A2E16));
@@ -444,15 +464,15 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
     match enemy.kind {
         forge_core::EnemyKind::Spark | forge_core::EnemyKind::Molten => {
             let flicker = 0.5 + 0.5 * (time * 9.0 + enemy.id as f32).sin();
-            gfx::additive(|| gfx::glow(x, y, r * 2.3, gfx::fade(hot, 0.24 + 0.12 * flicker)));
+            gfx::light(x, y, r * perf::pick(2.3, 1.8), gfx::fade(hot, 0.24 + 0.12 * flicker));
         }
         forge_core::EnemyKind::Cinder => {
             let flicker = 0.5 + 0.5 * (time * 8.0 + enemy.id as f32).sin();
-            gfx::additive(|| gfx::glow(x, y, r * 1.9, gfx::fade(hot, 0.16 + 0.1 * flicker)));
+            gfx::light(x, y, r * perf::pick(1.9, 1.5), gfx::fade(hot, 0.16 + 0.1 * flicker));
         }
         forge_core::EnemyKind::Ember => {
             let breathe = 0.5 + 0.5 * (time * 2.6 + enemy.id as f32 * 0.7).sin();
-            gfx::additive(|| gfx::glow(x, y, r * 2.2, gfx::fade(hot, 0.18 + 0.12 * breathe)));
+            gfx::light(x, y, r * perf::pick(2.2, 1.8), gfx::fade(hot, 0.18 + 0.12 * breathe));
         }
         _ => {}
     }
@@ -461,15 +481,15 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
     if enemy.elite {
         let pulse = 0.5 + 0.5 * (time * 5.0 + enemy.id as f32).sin();
         // Outside the sprite's own footprint (2.7r across) so the gold hoop reads as a whole ring.
-        gfx::additive(|| gfx::glow(x, y, r * 2.6, gfx::fade(rgb(GOLD), 0.2 + 0.16 * pulse)));
+        if !perf::is_low() {
+            gfx::light(x, y, r * 2.6, gfx::fade(rgb(GOLD), 0.2 + 0.16 * pulse));
+        }
         gfx::ring(x, y, r * 1.42, r * 1.58, 0.0, 360.0, gfx::fade(rgb(GOLD), 0.78 + 0.22 * pulse));
         gfx::ring(x, y, r * 1.63, r * 1.70, 0.0, 360.0, gfx::fade(rgb(0xFFFFFF), 0.35 + 0.3 * pulse));
         // Two sparks chasing each other round the hoop.
         for k in 0..2 {
             let a = time * 3.2 + enemy.id as f32 + k as f32 * PI;
-            gfx::additive(|| {
-                gfx::glow(x + a.cos() * r * 1.55, y + a.sin() * r * 1.55, 7.0, gfx::fade(rgb(0xFFFFFF), 0.75));
-            });
+            gfx::light(x + a.cos() * r * 1.55, y + a.sin() * r * 1.55, 7.0, gfx::fade(rgb(0xFFFFFF), 0.75));
         }
     }
     sprites::draw_anim_ex(
@@ -500,21 +520,19 @@ fn boss_shape(enemy: &Enemy, time: f32) {
     let tilt = (time * 1.7).sin() * 1.4 + (time * 29.0).sin() * quake * 1.3;
     let squash = 1.0 + 0.045 * (time * beat).sin();
     let y = enemy.y + bob + jy;
-    gfx::additive(|| gfx::glow(x + jx, y, r * 2.4, gfx::fade(hot, 0.18 + 0.2 * pulse)));
+    gfx::light(x + jx, y, r * perf::pick(2.4, 2.0), gfx::fade(hot, 0.18 + 0.2 * pulse));
     // The furnace-heart keeps a pulsing core halo over its pixel face.
     gfx::ring(x + jx, y, r * 1.02, r * 1.12, 0.0, 360.0, gfx::fade(hot, 0.4 + 0.4 * pulse));
     // Embers spiralling up off its crown.
-    gfx::additive(|| {
-        for k in 0..6u32 {
-            let seed = k as f32 * 1.7;
-            let rise = (time * (0.55 + 0.06 * (k % 3) as f32) + seed * 0.31).fract();
-            let a = time * 1.3 + seed;
-            let ex = x + jx + a.cos() * r * (1.15 - rise * 0.35);
-            let ey = y - r * 0.95 - rise * r * 0.9 + a.sin() * 5.0;
-            let life = (1.0 - rise).min(rise * 6.0).clamp(0.0, 1.0);
-            gfx::glow(ex, ey, 5.0 + 3.0 * life, gfx::fade(rgb(0xFFB35C), 0.6 * life));
-        }
-    });
+    for k in 0..perf::pick(6u32, 4u32) {
+        let seed = k as f32 * 1.7;
+        let rise = (time * (0.55 + 0.06 * (k % 3) as f32) + seed * 0.31).fract();
+        let a = time * 1.3 + seed;
+        let ex = x + jx + a.cos() * r * (1.15 - rise * 0.35);
+        let ey = y - r * 0.95 - rise * r * 0.9 + a.sin() * 5.0;
+        let life = (1.0 - rise).min(rise * 6.0).clamp(0.0, 1.0);
+        gfx::light(ex, ey, 5.0 + 3.0 * life, gfx::fade(rgb(0xFFB35C), 0.6 * life));
+    }
     let frame = [0, 1, 2, 3][((time * (5.0 + rage * 1.5)) as i32).rem_euclid(4) as usize];
     let d = r * 2.5;
     sprites::draw_anim_ex(
@@ -577,9 +595,9 @@ fn player_shape(run: &Run, time: f32) {
     gfx::ellipse(x, y + PLAYER_RADIUS * 0.95, shadow, PLAYER_RADIUS * 0.4, gfx::fade(rgb(0x000000), 0.35));
     if overdriven {
         let flicker = 0.35 + 0.15 * (time * 10.0).sin();
-        gfx::additive(|| gfx::glow(x, y, 38.0, gfx::fade(rgb(FLAME), flicker)));
+        gfx::light(x, y, perf::pick(38.0, 30.0), gfx::fade(rgb(FLAME), flicker));
     } else if heat > 0.3 && !dazed {
-        gfx::additive(|| gfx::glow(x, y, 16.0 + 14.0 * heat, gfx::fade(core, 0.35 * heat)));
+        gfx::light(x, y, 16.0 + 14.0 * heat, gfx::fade(core, 0.35 * heat));
     }
     let d = PLAYER_RADIUS * 2.9;
     sprites::draw_anim_ex(
@@ -599,9 +617,7 @@ fn player_shape(run: &Run, time: f32) {
         if stride < 0.5 {
             let life = 1.0 - stride / 0.5;
             let side = if ((time * 9.0 / PI) as usize) % 2 == 0 { -1.0 } else { 1.0 };
-            gfx::additive(|| {
-                gfx::glow(x + side * 7.0, y + PLAYER_RADIUS * 0.9, 4.0 + 3.0 * life, gfx::fade(rgb(0xFFE2B8), 0.3 * life));
-            });
+            gfx::light(x + side * 7.0, y + PLAYER_RADIUS * 0.9, 4.0 + 3.0 * life, gfx::fade(rgb(0xFFE2B8), 0.3 * life));
         }
     }
     // Heat gauge lives on the robot: a ring that fills as the furnace heats.
@@ -742,13 +758,13 @@ fn weapon_ring(run: &Run, time: f32) {
 
     // Soft underglow, batched into one additive pass, then the icons on top.
     let active = &hovers[..placed];
-    gfx::additive(|| {
-        for hover in active {
-            if !hover.dim {
-                gfx::glow(hover.x, hover.y, hover.size * 0.82, gfx::fade(rgb(0xFFB35C), hover.glow));
-            }
+    for hover in active {
+        // The light tier only lights a tool that just kicked back, so idle
+        // hovering weapons cost no fill.
+        if !hover.dim && (!perf::is_low() || hover.glow > 0.14) {
+            gfx::light(hover.x, hover.y, hover.size * 0.82, gfx::fade(rgb(0xFFB35C), hover.glow));
         }
-    });
+    }
     for hover in active {
         let tint = if hover.dim { rgb(0x6E645E) } else { rgb(0xFFFFFF) };
         sprites::draw_rot(weapon_art::sprite(hover.id), hover.x, hover.y, hover.size, hover.rot, tint);
@@ -783,7 +799,7 @@ fn lobs(run: &Run) {
             p * 520.0,
             rgb(0xFFFFFF),
         );
-        gfx::additive(|| gfx::glow(x, y - lift, 18.0, gfx::fade(hot, 0.25)));
+        gfx::light(x, y - lift, 18.0, gfx::fade(hot, 0.25));
     }
 }
 
@@ -948,12 +964,80 @@ fn weapon_icon(id: WeaponId, cx: f32, cy: f32, s: f32, color: Color) {
 
 // ---- Menus -------------------------------------------------------------
 
+/// The menu backdrop is static: the gradient and the huge furnace glow are
+/// baked once into one texture, so a menu frame draws a single opaque quad
+/// instead of a gradient quad plus a canvas-sized additive glow (overdraw
+/// that cost the handheld real time every frame). Only the embers move.
+const BACKDROP_W: i32 = 640;
+const BACKDROP_H: i32 = 480;
+
+thread_local! {
+    static BACKDROP_TEX: OnceCell<ffi::Texture2D> = const { OnceCell::new() };
+}
+
+fn backdrop_texture() -> ffi::Texture2D {
+    BACKDROP_TEX.with(|cell| {
+        *cell.get_or_init(|| unsafe {
+            let mut img = ffi::GenImageColor(BACKDROP_W, BACKDROP_H, rgb(0x0E0B0A));
+            let top = rgb(0x1C1411);
+            let bottom = rgb(0x0E0B0A);
+            let glow = rgb(HOT);
+            let (cx, cy) = (BACKDROP_W as f32 / 2.0, BACKDROP_H as f32 + 80.0);
+            let radius = BACKDROP_W as f32 * 0.55;
+            for y in 0..BACKDROP_H {
+                let t = y as f32 / (BACKDROP_H - 1) as f32;
+                let base = gfx::mix(top, bottom, t);
+                for x in 0..BACKDROP_W {
+                    let dx = x as f32 - cx;
+                    let dy = y as f32 - cy;
+                    let d = (dx * dx + dy * dy).sqrt() / radius;
+                    let mut c = base;
+                    if d < 1.0 {
+                        let fall = (1.0 - d) * (1.0 - d);
+                        let a = fall * 0.22;
+                        c.r = (c.r as f32 + glow.r as f32 * a).min(255.0) as u8;
+                        c.g = (c.g as f32 + glow.g as f32 * a).min(255.0) as u8;
+                        c.b = (c.b as f32 + glow.b as f32 * a).min(255.0) as u8;
+                    }
+                    ffi::ImageDrawPixel(&mut img, x, y, c);
+                }
+            }
+            let texture = ffi::LoadTextureFromImage(img);
+            ffi::UnloadImage(img);
+            ffi::SetTextureFilter(texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
+            texture
+        })
+    })
+}
+
 /// The locker room behind every menu: a dark hall with embers drifting up.
 pub fn backdrop(time: f32, cw: f32, ch: f32) {
-    gfx::grad_v(0.0, 0.0, cw, ch, rgb(0x1C1411), rgb(0x0E0B0A));
+    let texture = backdrop_texture();
+    let source = ffi::Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: BACKDROP_W as f32,
+        height: BACKDROP_H as f32,
+    };
+    let dest = ffi::Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: cw,
+        height: ch,
+    };
+    unsafe {
+        ffi::DrawTexturePro(
+            texture,
+            source,
+            dest,
+            gfx::v(0.0, 0.0),
+            0.0,
+            gfx::rgb(0xFFFFFF),
+        );
+    }
+    let embers = perf::pick(26u32, 12);
     gfx::additive(|| {
-        gfx::glow(cw / 2.0, ch + 80.0, cw * 0.55, gfx::fade(rgb(HOT), 0.22));
-        for i in 0..26u32 {
+        for i in 0..embers {
             let seed = i as f32 * 0.618;
             let speed = 12.0 + (i % 7) as f32 * 4.0;
             let x = (seed * 1.37).fract() * cw + (time * 0.6 + seed).sin() * 12.0;

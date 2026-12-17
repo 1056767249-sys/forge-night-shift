@@ -2357,6 +2357,42 @@ pub fn enemy(kind: EnemyKind) -> &'static AnimDef {
     }
 }
 
+/// Rasterises every weapon icon and every animation strip up front.
+///
+/// Frames are otherwise baked the first time a creature is drawn, which put
+/// a texture upload in the middle of the first wave a new slag kind appears
+/// (or the first time the shop's icons are shown) and read as a hitch on the
+/// RK3326. Loading them at start-up moves that work to launch.
+pub fn preload() {
+    WEAPON_CACHE.with(|cell| {
+        cell.get_or_init(|| std::array::from_fn(|i| rasterise(WEAPON_SPRITES[i])));
+    });
+    let players = [
+        Character::Apprentice,
+        Character::Rigger,
+        Character::Sparky,
+        Character::Welder,
+        Character::Stoker,
+    ];
+    for character in players {
+        let _ = anim_texture(player(character), 0);
+    }
+    let enemies = [
+        EnemyKind::Slag,
+        EnemyKind::Cinder,
+        EnemyKind::Spark,
+        EnemyKind::Brute,
+        EnemyKind::Molten,
+        EnemyKind::Shield,
+        EnemyKind::Splitter,
+        EnemyKind::Ember,
+        EnemyKind::Boss,
+    ];
+    for kind in enemies {
+        let _ = anim_texture(enemy(kind), 0);
+    }
+}
+
 // ---- weapons (single frame) ---------------------------------------------
 
 thread_local! {

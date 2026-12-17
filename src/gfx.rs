@@ -10,7 +10,7 @@
 use raylib_sys::{self as ffi, Camera2D, Color, Font, Rectangle, Vector2};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
-use std::ffi::{c_int, CString};
+use std::ffi::{c_char, c_int, CString};
 use std::cell::OnceCell;
 use std::sync::OnceLock;
 
@@ -365,7 +365,55 @@ thread_local! {
     static ADDITIVE_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+// ---- Queued lights -----------------------------------------------------
+
+/// One additive glow waiting for the frame's single additive pass.
+struct Light {
+    x: f32,
+    y: f32,
+    r: f32,
+    c: Color,
+}
+
+thread_local! {
+    static LIGHTS: RefCell<Vec<Light>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Queues a glow to be drawn together with every other light at the end of
+/// the world pass.
+///
+/// Switching raylib's blend mode flushes the whole vertex batch, so toggling
+/// it once per glowing creature (or once per lit window in the intro) cost a
+/// draw call each and stuttered the RK3326. One additive pass per frame
+/// replaces any number of them.
+pub fn light(x: f32, y: f32, r: f32, c: Color) {
+    if r > 0.0 && c.a > 0 {
+        LIGHTS.with(|queue| queue.borrow_mut().push(Light { x, y, r, c }));
+    }
+}
+
+/// Whether any glow is waiting for `flush_lights`.
+pub fn has_lights() -> bool {
+    LIGHTS.with(|queue| !queue.borrow().is_empty())
+}
+
+/// Forgets queued lights without drawing them (used before a fresh world).
+pub fn clear_lights() {
+    LIGHTS.with(|queue| queue.borrow_mut().clear());
+}
+
+/// Draws every queued light. Call inside an `additive` block.
+pub fn flush_lights() {
+    LIGHTS.with(|queue| {
+        let mut queue = queue.borrow_mut();
+        for l in queue.drain(..) {
+            glow(l.x, l.y, l.r, l.c);
+        }
+    });
+}
+
 // ---- Text --------------------------------------------------------------
+
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -374,13 +422,54 @@ pub enum Align {
     Right,
 }
 
+// Text is passed to raylib as a NUL-terminated C string. This buffer is
+// reused for every call, so a frame's hundreds of labels make no heap
+// allocations just to talk to the font rasteriser.
+thread_local! {
+    static C_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Calls `f` with `s` as a NUL-terminated C string, or returns None when `s`
+/// contains an interior NUL (raylib cannot draw that anyway).
+fn with_cstr<R>(s: &str, f: impl FnOnce(*const c_char) -> R) -> Option<R> {
+    if s.as_bytes().contains(&0) {
+        return None;
+    }
+    C_BUF.with(|cell| {
+        let mut buf = cell.borrow_mut();
+        buf.clear();
+        buf.extend_from_slice(s.as_bytes());
+        buf.push(0);
+        Some(f(buf.as_ptr() as *const c_char))
+    })
+}
+
 struct Atlas {
     /// The height in window pixels this atlas was rasterised at.
     key: i32,
-    chars: BTreeSet<i32>,
+    /// Known ASCII characters as a bitmask; nearly every label is ASCII, so
+    /// registering a repeated digit or letter never touches the tree.
+    ascii: u128,
+    /// Known non-ASCII characters (Chinese glyphs).
+    other: BTreeSet<i32>,
     font: Option<Font>,
     dirty: bool,
+    /// Measured widths of recently drawn strings, keyed by the text itself.
+    widths: HashMap<Box<str>, f32>,
+    /// Advance of each character, for wrapping text without allocating on
+    /// every trial concatenation.
+    adv: HashMap<char, f32>,
 }
+
+const INITIAL_ASCII: u128 = {
+    let mut bits = 0u128;
+    let mut c = 32u32;
+    while c < 127 {
+        bits |= 1u128 << c;
+        c += 1;
+    }
+    bits
+};
 
 #[derive(Default)]
 struct Fonts {
@@ -388,9 +477,13 @@ struct Fonts {
     atlases: HashMap<i32, Atlas>,
 }
 
-fn load(px: i32, chars: &BTreeSet<i32>) -> Option<Font> {
+fn load(px: i32, ascii: u128, other: &BTreeSet<i32>) -> Option<Font> {
     let (data, extension) = FONT_DATA.get().and_then(|font| *font)?;
-    let cps: Vec<i32> = chars.iter().copied().collect();
+    let mut cps: Vec<i32> = (0u32..128)
+        .filter(|&c| ascii & (1u128 << c) != 0)
+        .map(|c| c as i32)
+        .collect();
+    cps.extend(other.iter().copied());
     let file_type = CString::new(extension).ok()?;
     unsafe {
         let font = ffi::LoadFontFromMemory(
@@ -421,69 +514,130 @@ impl Fonts {
                 if let Some(font) = atlas.font.take() {
                     unsafe { ffi::UnloadFont(font) };
                 }
-                atlas.font = load(key, &atlas.chars);
+                atlas.font = load(key, atlas.ascii, &atlas.other);
                 atlas.dirty = false;
             }
         }
     }
 
-    /// The font for a canvas text size holding `s`'s characters.
-    fn get(&mut self, size: f32, s: &str) -> Option<Font> {
-        if FONT_DATA.get().and_then(|font| *font).is_none() {
-            return None;
-        }
+    /// The atlas for a canvas text size, with every character of `s`
+    /// registered so the string can be drawn this frame.
+    fn atlas(&mut self, size: f32, s: &str) -> &mut Atlas {
         let px = ((size * self.px / 2.0).round() as i32 * 2).clamp(8, 240);
         let atlas = self.atlases.entry(px).or_insert_with(|| Atlas {
             key: px,
-            chars: (32..127).collect(),
+            ascii: INITIAL_ASCII,
+            other: BTreeSet::new(),
             font: None,
             dirty: false,
+            widths: HashMap::new(),
+            adv: HashMap::new(),
         });
+        let mut changed = false;
         for ch in s.chars() {
-            if atlas.chars.insert(ch as i32) {
-                atlas.dirty = true;
+            let cp = ch as i32;
+            if cp < 128 {
+                let bit = 1u128 << cp;
+                if atlas.ascii & bit == 0 {
+                    atlas.ascii |= bit;
+                    changed = true;
+                }
+            } else if atlas.other.insert(cp) {
+                changed = true;
             }
+        }
+        if changed {
+            atlas.dirty = true;
         }
         // A new atlas loads at once; one that gained characters is rebuilt next
         // frame, since this frame's batch may still use its texture.
         if atlas.font.is_none() {
-            atlas.font = load(px, &atlas.chars);
+            atlas.font = load(px, atlas.ascii, &atlas.other);
             atlas.dirty = false;
         }
-        atlas.font
+        atlas
+    }
+
+    /// Width of `s` at `size` in canvas pixels, cached per atlas.
+    fn width(&mut self, size: f32, s: &str) -> f32 {
+        if s.is_empty() {
+            return 0.0;
+        }
+        let atlas = self.atlas(size, s);
+        if !atlas.dirty {
+            if let Some(&w) = atlas.widths.get(s) {
+                return w;
+            }
+        }
+        let font = atlas.font.unwrap_or_else(|| unsafe { ffi::GetFontDefault() });
+        let w = with_cstr(s, |c| unsafe { ffi::MeasureTextEx(font, c, size, 0.0).x }).unwrap_or(0.0);
+        // While the atlas still lacks a glyph the measurement is the fallback
+        // box's width; don't remember that, the rebuilt font next frame
+        // measures the real glyph.
+        if !atlas.dirty && s.len() <= 48 && atlas.widths.len() < 768 {
+            atlas.widths.insert(s.into(), w);
+        }
+        w
+    }
+
+    /// Advance width of one character, cached for text wrapping.
+    fn advance(&mut self, size: f32, ch: char) -> f32 {
+        let mut buf = [0u8; 4];
+        let single: &str = ch.encode_utf8(&mut buf);
+        let atlas = self.atlas(size, single);
+        if !atlas.dirty {
+            if let Some(&adv) = atlas.adv.get(&ch) {
+                return adv;
+            }
+        }
+        let font = atlas.font.unwrap_or_else(|| unsafe { ffi::GetFontDefault() });
+        let adv = with_cstr(single, |c| unsafe { ffi::MeasureTextEx(font, c, size, 0.0).x }).unwrap_or(0.0);
+        if !atlas.dirty {
+            atlas.adv.insert(ch, adv);
+        }
+        adv
     }
 }
 
-fn current_font(size: f32, s: &str) -> Option<Font> {
-    FONTS.with(|fonts| fonts.borrow_mut().get(size, s))
+fn default_font() -> Font {
+    unsafe { ffi::GetFontDefault() }
 }
 
 pub fn measure(s: &str, size: f32) -> f32 {
-    let Ok(c) = CString::new(s) else { return 0.0 };
-    match current_font(size, s) {
-        Some(font) => unsafe { ffi::MeasureTextEx(font, c.as_ptr(), size, 0.0).x },
-        None => unsafe { ffi::MeasureTextEx(ffi::GetFontDefault(), c.as_ptr(), size, 0.0).x },
+    if s.is_empty() {
+        return 0.0;
     }
+    FONTS.with(|fonts| fonts.borrow_mut().width(size, s))
 }
 
 /// Draws `s` with its top at `y`. Returns its width.
 pub fn text(s: &str, x: f32, y: f32, size: f32, color: Color, align: Align) -> f32 {
-    let Ok(c) = CString::new(s) else { return 0.0 };
-    let font = current_font(size, s);
-    unsafe {
-        let font = font.unwrap_or_else(|| ffi::GetFontDefault());
-        let w = ffi::MeasureTextEx(font, c.as_ptr(), size, 0.0).x;
+    if s.is_empty() {
+        return 0.0;
+    }
+    FONTS.with(|fonts| {
+        let mut fonts = fonts.borrow_mut();
+        let w = fonts.width(size, s);
+        let font = fonts
+            .atlas(size, s)
+            .font
+            .unwrap_or_else(default_font);
         let x = match align {
             Align::Left => x,
             Align::Center => x - w / 2.0,
             Align::Right => x - w,
         };
-        ffi::DrawTextEx(font, c.as_ptr(), v(x, y), size, 0.0, color);
+        with_cstr(s, |c| unsafe {
+            ffi::DrawTextEx(font, c, v(x, y), size, 0.0, color);
+        });
         w
-    }
+    })
 }
 
 /// Text with a solid outline, for titles and numbers over busy scenes.
+///
+/// The RK3326 draws a four-point outline instead of the full eight-point
+/// ring: the HUD has a dozen outlined labels, each repeated glyph by glyph.
 pub fn text_outlined(
     s: &str,
     x: f32,
@@ -494,24 +648,78 @@ pub fn text_outlined(
     thick: f32,
     align: Align,
 ) -> f32 {
-    let d = thick;
-    for (dx, dy) in [
-        (-d, 0.0),
-        (d, 0.0),
-        (0.0, -d),
-        (0.0, d),
-        (-d * 0.7, -d * 0.7),
-        (d * 0.7, -d * 0.7),
-        (-d * 0.7, d * 0.7),
-        (d * 0.7, d * 0.7),
-    ] {
-        text(s, x + dx, y + dy, size, outline, align);
+    if s.is_empty() {
+        return 0.0;
     }
-    text(s, x, y, size, color, align)
+    #[rustfmt::skip]
+    const RING: [(f32, f32); 8] = [
+        (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0),
+        (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7),
+    ];
+    #[rustfmt::skip]
+    const CROSS: [(f32, f32); 4] = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)];
+    FONTS.with(|fonts| {
+        let mut fonts = fonts.borrow_mut();
+        let w = fonts.width(size, s);
+        let font = fonts
+            .atlas(size, s)
+            .font
+            .unwrap_or_else(default_font);
+        let x = match align {
+            Align::Left => x,
+            Align::Center => x - w / 2.0,
+            Align::Right => x - w,
+        };
+        with_cstr(s, |c| unsafe {
+            if crate::perf::is_low() {
+                for (dx, dy) in CROSS {
+                    ffi::DrawTextEx(font, c, v(x + dx * thick, y + dy * thick), size, 0.0, outline);
+                }
+            } else {
+                for (dx, dy) in RING {
+                    ffi::DrawTextEx(font, c, v(x + dx * thick, y + dy * thick), size, 0.0, outline);
+                }
+            }
+            ffi::DrawTextEx(font, c, v(x, y), size, 0.0, color);
+        });
+        w
+    })
+}
+
+/// Draws one wrapped line already sliced from its source string.
+fn draw_wrapped_line(
+    fonts: &mut Fonts,
+    font: Font,
+    slice: &str,
+    size: f32,
+    x: f32,
+    w: f32,
+    y: f32,
+    align: Align,
+    color: Color,
+) {
+    let line = slice.trim_end();
+    if line.is_empty() {
+        return;
+    }
+    let width = fonts.width(size, line);
+    let dx = match align {
+        Align::Left => x,
+        Align::Center => x + w / 2.0 - width / 2.0,
+        Align::Right => x + w - width,
+    };
+    with_cstr(line, |c| unsafe {
+        ffi::DrawTextEx(font, c, v(dx, y), size, 0.0, color);
+    });
 }
 
 /// Text in a box `w` wide, broken at spaces (English) or between characters
 /// (Chinese). Returns the height used.
+///
+/// Each character's advance is cached and lines are sliced straight out of
+/// `s`, so wrapping a paragraph costs a single pass and no per-trial string
+/// allocations (the old hand-rolled wrapping allocated once per character
+/// per frame, which the A35 felt in the character and level-up menus).
 pub fn text_wrapped(
     s: &str,
     x: f32,
@@ -522,33 +730,89 @@ pub fn text_wrapped(
     color: Color,
     align: Align,
 ) -> f32 {
-    let mut lines: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    let cjk = s.chars().any(|c| c as u32 >= 0x2E80);
-    let pieces: Vec<String> = if cjk {
-        s.chars().map(String::from).collect()
-    } else {
-        s.split(' ').map(|p| format!("{p} ")).collect()
-    };
-    for piece in pieces {
-        let trial = format!("{cur}{piece}");
-        if !cur.is_empty() && measure(trial.trim_end(), size) > w {
-            lines.push(cur.trim_end().to_string());
-            cur = piece.trim_start().to_string();
+    if s.is_empty() {
+        return 0.0;
+    }
+    FONTS.with(|fonts| {
+        let mut fonts = fonts.borrow_mut();
+        let font = fonts.atlas(size, s).font.unwrap_or_else(default_font);
+        let cjk = s.chars().any(|c| c as u32 >= 0x2E80);
+        let mut lines = 0usize;
+        let draw = |fonts: &mut Fonts, slice: &str, line: usize| {
+            draw_wrapped_line(fonts, font, slice, size, x, w, y + line as f32 * line_h, align, color);
+            line + 1
+        };
+        if cjk {
+            let mut start = 0usize;
+            let mut end = 0usize;
+            let mut line_w = 0.0f32;
+            let mut has = false;
+            for (idx, ch) in s.char_indices() {
+                let adv = fonts.advance(size, ch);
+                let ws = ch.is_whitespace();
+                if has && !ws && line_w + adv > w {
+                    lines = draw(&mut fonts, &s[start..end], lines);
+                    start = idx;
+                    end = idx + ch.len_utf8();
+                    line_w = adv;
+                } else if ws {
+                    if has {
+                        line_w += adv;
+                        end = idx + ch.len_utf8();
+                    }
+                } else {
+                    has = true;
+                    line_w += adv;
+                    end = idx + ch.len_utf8();
+                }
+            }
+            if has {
+                lines = draw(&mut fonts, &s[start..end], lines);
+            }
         } else {
-            cur = trial;
+            let space = fonts.advance(size, ' ');
+            let mut start: Option<usize> = None;
+            let mut end = 0usize;
+            let mut line_w = 0.0f32;
+            let mut pos = 0usize;
+            loop {
+                let word_end = s[pos..].find(' ').map_or(s.len(), |i| pos + i);
+                let word = &s[pos..word_end];
+                if word.is_empty() {
+                    if start.is_some() {
+                        line_w += space;
+                        end = word_end;
+                    }
+                } else {
+                    let mut word_w = 0.0f32;
+                    for ch in word.chars() {
+                        word_w += fonts.advance(size, ch);
+                    }
+                    if let Some(begin) = start {
+                        if line_w + space + word_w > w {
+                            lines = draw(&mut fonts, &s[begin..end], lines);
+                            start = Some(pos);
+                            end = word_end;
+                            line_w = word_w;
+                        } else {
+                            line_w += space + word_w;
+                            end = word_end;
+                        }
+                    } else {
+                        start = Some(pos);
+                        end = word_end;
+                        line_w = word_w;
+                    }
+                }
+                if word_end >= s.len() {
+                    break;
+                }
+                pos = word_end + 1;
+            }
+            if let Some(begin) = start {
+                lines = draw(&mut fonts, &s[begin..end], lines);
+            }
         }
-    }
-    if !cur.trim().is_empty() {
-        lines.push(cur.trim_end().to_string());
-    }
-    let ax = match align {
-        Align::Left => x,
-        Align::Center => x + w / 2.0,
-        Align::Right => x + w,
-    };
-    for (i, l) in lines.iter().enumerate() {
-        text(l, ax, y + i as f32 * line_h, size, color, align);
-    }
-    lines.len() as f32 * line_h
+        lines as f32 * line_h
+    })
 }

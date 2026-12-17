@@ -21,6 +21,7 @@ mod fx;
 mod gfx;
 mod input;
 mod intro;
+mod perf;
 mod sprites;
 mod weapon_art;
 
@@ -85,6 +86,8 @@ fn main() {
         gfx::set_font(font.data, font.extension);
     }
     gfx::prepare(1.0);
+    // Bake every cached texture now, while no wave is running.
+    draw::preload();
     let mut lang = Lang::from_code(&std::env::var("GIZLET_LANG").unwrap_or_default());
     if !gfx::has_font() {
         lang = Lang::En;
@@ -148,6 +151,12 @@ fn main() {
             }
         } else {
             clock += dt;
+            // Never chase a stall with a burst of ticks: two steps a frame at
+            // most, so a slow frame on the RK3326 cannot snowball into more
+            // work and a longer stall.
+            if clock > DT * 2.0 {
+                clock = DT * 2.0;
+            }
             while clock >= DT {
                 let before = game.phase;
                 let events = game.update(&pending);

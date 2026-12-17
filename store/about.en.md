@@ -26,6 +26,7 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 - **Permanent unlocks** bought with cores, one for every wave you clear and ten more for beating the boss: the railgun, the saw blades, the Welder robot, a spare-parts box of starting scrap and the Stoker robot.
 - **Animated and introduced.** Every robot, every kind of slag and the Furnace Heart is animated frame by frame — walking legs, hopping bodies, blinking and dizzy eyes, swinging arms, drifting furnace flames and a boss that trembles faster as it weakens. Starting a run opens with a short four-panel film: night falls over the foundry, the robot crosses the workshop floor, the furnace bursts and the slag pours out. Any face button skips it.
 - English and Simplified Chinese, a bouncy toy-workshop soundtrack with synthesized sound effects, and a run that is saved in the supply room and whenever a wave starts, so you can put the handheld down and continue later. Saves from older versions are read and carried forward.
+- Tuned for both Gizlet boards. RK3326 handhelds run a light tier — batched lights, 4-way text outlines, fewer particles, embers and decorative lights — while H700 handhelds get the full tier with 8-way outlines and larger glows. The scenes look nearly the same on both.
 
 ## Tips
 

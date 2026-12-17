@@ -10,6 +10,7 @@
 //! until the strip runs out or the player presses confirm, back or pause.
 
 use crate::gfx::{self, fade, mix, rgb, Align, View, H, W};
+use crate::perf;
 use crate::sprites;
 use crate::weapon_art;
 use forge_core::content::{Character, EnemyKind};
@@ -153,13 +154,25 @@ fn paint(game: &Game, act: usize, local: f32, dx: f32, view: View) {
     let local = local.max(0.0);
     let (sx, sy) = if act == 2 { breach_shake(local) } else { (0.0, 0.0) };
     unsafe { ffi::BeginMode2D(view.camera((dx + sx, sy))) };
+    gfx::clear_lights();
     match act {
         0 => act_night(game, local),
         1 => act_floor(game, local),
         2 => act_breach(game, local),
         _ => act_title(game, local),
     }
+    flush_now();
     gfx::end();
+}
+
+/// Draws the lights queued so far in one additive pass. Panels call this
+/// before a sprite that should sit in front of its glow, and `paint` flushes
+/// anything left at the end: one blend switch instead of one per lit window,
+/// lamp, ingot or ember.
+fn flush_now() {
+    if gfx::has_lights() {
+        gfx::additive(gfx::flush_lights);
+    }
 }
 
 /// The small chapter label in a panel's top-left corner.
@@ -175,7 +188,7 @@ fn act_night(game: &Game, t: f32) {
     gfx::grad_v(0.0, 0.0, W, H, rgb(0x070C1E), rgb(0x3C1C2C));
 
     // Stars.
-    for i in 0..48u32 {
+    for i in 0..perf::pick(48u32, 26u32) {
         let x = hash(i * 3 + 1) * W;
         let y = hash(i * 3 + 2) * 230.0;
         let speed = 1.0 + hash(i * 7 + 5) * 2.2;
@@ -184,18 +197,14 @@ fn act_night(game: &Game, t: f32) {
     }
 
     // Moon.
-    gfx::additive(|| {
-        gfx::glow(522.0, 82.0, 112.0, fade(rgb(0xFFE6B0), 0.26));
-    });
+    gfx::light(522.0, 82.0, 112.0, fade(rgb(0xFFE6B0), 0.26));
     gfx::circle(522.0, 82.0, 24.0, rgb(0xF7EACB));
     gfx::circle(531.0, 75.0, 4.5, rgb(0xE8D7B0));
     gfx::circle(514.0, 91.0, 3.2, rgb(0xE8D7B0));
     gfx::circle(518.0, 72.0, 2.2, rgb(0xE8D7B0));
 
     // Warm haze along the horizon, then the stacks and their smoke.
-    gfx::additive(|| {
-        gfx::glow(330.0, 300.0, 310.0, fade(rgb(0xFF7A2F), 0.20));
-    });
+    gfx::light(330.0, 300.0, 310.0, fade(rgb(0xFF7A2F), 0.20));
     let stacks = [(116.0f32, 118.0f32, 26.0f32), (170.0, 160.0, 20.0), (488.0, 134.0, 22.0)];
     for (ci, &(cx, top, cw)) in stacks.iter().enumerate() {
         for k in 0..7u32 {
@@ -230,9 +239,7 @@ fn act_night(game: &Game, t: f32) {
                 let flick = 0.82 + 0.18 * (t * (2.0 + hash(i) * 3.0) + hash(i + 3) * 6.0).sin();
                 let c = fade(mix(rgb(0xFF9A3C), rgb(0xFFD27A), hash(i * 3 + 1)), flick);
                 gfx::rrect(x, y, 38.0, 26.0, 3.0, c);
-                gfx::additive(|| {
-                    gfx::glow(x + 19.0, y + 13.0, 34.0, fade(rgb(0xFF9A3C), 0.20 * flick));
-                });
+                gfx::light(x + 19.0, y + 13.0, 34.0, fade(rgb(0xFF9A3C), 0.20 * flick));
                 gfx::rect(x + 18.0, y, 2.0, 26.0, rgb(0x1A1420));
                 gfx::rect(x, y + 12.0, 38.0, 2.0, rgb(0x1A1420));
             } else {
@@ -245,17 +252,13 @@ fn act_night(game: &Game, t: f32) {
     // The gate, with furnace light leaking out under it.
     gfx::rrect(292.0, 330.0, 64.0, 82.0, 6.0, rgb(0x1C1628));
     gfx::rrect_lines(292.0, 330.0, 64.0, 82.0, 6.0, 3.0, rgb(0x3C2E4A));
-    gfx::additive(|| {
-        gfx::glow(326.0, 382.0, 78.0, fade(rgb(0xFF8A3C), 0.36));
-    });
+    gfx::light(326.0, 382.0, 78.0, fade(rgb(0xFF8A3C), 0.36));
     gfx::rect(322.0, 356.0, 8.0, 56.0, rgb(0xFFB44A));
 
     // Ground and the lit path from the gate.
     gfx::grad_v(0.0, 410.0, W, 70.0, rgb(0x1A1424), rgb(0x08070E));
     gfx::line(0.0, 411.0, W, 411.0, 2.0, rgb(0x2A2238));
-    gfx::additive(|| {
-        gfx::glow(324.0, 440.0, 96.0, fade(rgb(0xFF8A3C), 0.16));
-    });
+    gfx::light(324.0, 440.0, 96.0, fade(rgb(0xFF8A3C), 0.16));
 
     // The robot walks from the left up to the gate.
     let p = (t / 3.15).clamp(0.0, 1.0);
@@ -275,9 +278,8 @@ fn act_night(game: &Game, t: f32) {
         }
     }
     gfx::ellipse(rx, 430.0, 26.0 - bob * 1.5, 7.0, fade(rgb(0x000000), 0.45));
-    gfx::additive(|| {
-        gfx::glow(rx, 386.0 + bob, 64.0, fade(rgb(0xFFB44A), 0.20));
-    });
+    gfx::light(rx, 386.0 + bob, 64.0, fade(rgb(0xFFB44A), 0.20));
+    flush_now();
     sprites::draw_anim_ex(sprites::player(game.character), frame, rx, 392.0 + bob, 78.0, tilt, 1.0, rgb(WHITE), 0.0);
 
     chapter(lang, Key::IntroAct1);
@@ -318,10 +320,8 @@ fn act_floor(game: &Game, t: f32) {
         gfx::rrect(lx + sway - 13.0, 104.0, 26.0, 15.0, 5.0, rgb(0x2A222B));
         gfx::rect(lx + sway - 12.0, 116.0, 24.0, 3.0, rgb(0x51444F));
         gfx::circle(lx + sway, 122.0, 7.0, fade(rgb(0xFFE9B0), flick));
-        gfx::additive(|| {
-            gfx::glow(lx + sway, 128.0, 110.0, fade(rgb(0xFFAE4C), 0.20 * flick));
-            gfx::glow(lx + sway, 210.0, 150.0, fade(rgb(0xFF8A3C), 0.10 * flick));
-        });
+        gfx::light(lx + sway, 128.0, 110.0, fade(rgb(0xFFAE4C), 0.20 * flick));
+        gfx::light(lx + sway, 210.0, 150.0, fade(rgb(0xFF8A3C), 0.10 * flick));
     }
 
     // Two great gears turning on the wall.
@@ -358,9 +358,7 @@ fn act_floor(game: &Game, t: f32) {
             gfx::rrect_lines(x, 326.0, 30.0, 22.0, 3.0, 2.0, rgb(0x5E3A20));
             gfx::line(x + 4.0, 333.0, x + 26.0, 333.0, 2.0, rgb(0xC08A56));
         } else {
-            gfx::additive(|| {
-                gfx::glow(x + 13.0, 338.0, 30.0, fade(rgb(0xFF8A3C), 0.5));
-            });
+            gfx::light(x + 13.0, 338.0, 30.0, fade(rgb(0xFF8A3C), 0.5));
             gfx::rrect(x + 2.0, 330.0, 24.0, 18.0, 4.0, rgb(0xFFB15C));
             gfx::rrect(x + 6.0, 334.0, 12.0, 6.0, 2.0, rgb(0xFFE7AE));
         }
@@ -381,9 +379,8 @@ fn act_floor(game: &Game, t: f32) {
         (if blink { 3 } else { 0 }, (t * 2.6).sin() * 0.9, 0.0)
     };
     gfx::ellipse(rx, 438.0, 28.0, 7.5, fade(rgb(0x000000), 0.45));
-    gfx::additive(|| {
-        gfx::glow(rx, 398.0, 66.0, fade(rgb(0xFFB44A), 0.16));
-    });
+    gfx::light(rx, 398.0, 66.0, fade(rgb(0xFFB44A), 0.16));
+    flush_now();
     sprites::draw_anim_ex(sprites::player(game.character), frame, rx, 398.0 + bob, 82.0, tilt, 1.0, rgb(WHITE), 0.0);
 
     chapter(lang, Key::IntroAct2);
@@ -463,10 +460,9 @@ fn act_breach(game: &Game, t: f32) {
     gfx::line(-16.0, 399.0, W + 16.0, 399.0, 2.0, rgb(0x33221D));
 
     // Light thrown on the wall and floor by the furnace.
-    gfx::additive(|| {
-        gfx::glow(320.0, 300.0, 240.0, fade(rgb(0xFF6A2A), 0.16 + 0.34 * energy));
-        gfx::glow(320.0, 420.0, 220.0 + 40.0 * energy, fade(rgb(0xFF8A3C), 0.12 + 0.22 * energy));
-    });
+    gfx::light(320.0, 300.0, 240.0, fade(rgb(0xFF6A2A), 0.16 + 0.34 * energy));
+    gfx::light(320.0, 420.0, 220.0 + 40.0 * energy, fade(rgb(0xFF8A3C), 0.12 + 0.22 * energy));
+    flush_now();
 
     // Stack and side ducts.
     gfx::rect(292.0, 84.0, 56.0, 76.0, rgb(0x241B19));
@@ -502,10 +498,9 @@ fn act_breach(game: &Game, t: f32) {
     gfx::rrect(238.0, 212.0, 164.0, 200.0, 14.0, rgb(0x120B0A));
     if after >= 0.0 {
         gfx::rrect(238.0, 212.0, 164.0, 200.0, 14.0, rgb(0x3A1409));
-        gfx::additive(|| {
-            gfx::glow(320.0, 320.0, 150.0, fade(rgb(0xFF8A3C), 0.75));
-            gfx::glow(320.0, 330.0, 80.0, fade(rgb(0xFFE08A), 0.65));
-        });
+        gfx::light(320.0, 320.0, 150.0, fade(rgb(0xFF8A3C), 0.75));
+        gfx::light(320.0, 330.0, 80.0, fade(rgb(0xFFE08A), 0.65));
+        flush_now();
         let bframe = [0, 1, 2, 3][((t * 7.0) as usize) % 4];
         let shake = (t * 53.0).sin() * 1.4;
         sprites::draw_anim_ex(
@@ -529,9 +524,7 @@ fn act_breach(game: &Game, t: f32) {
         // Cracks spreading across the plate as the pressure builds.
         let glow_heat = heat * heat;
         if glow_heat > 0.05 {
-            gfx::additive(|| {
-                gfx::glow(320.0, 332.0, 20.0 + 80.0 * glow_heat, fade(rgb(0xFF8A3C), 0.65 * glow_heat));
-            });
+            gfx::light(320.0, 332.0, 20.0 + 80.0 * glow_heat, fade(rgb(0xFF8A3C), 0.65 * glow_heat));
             for path in CRACKS {
                 for pair in path.windows(2) {
                     let (x0, y0) = (320.0 + pair[0].0, 332.0 + pair[0].1);
@@ -547,7 +540,7 @@ fn act_breach(game: &Game, t: f32) {
                 let dist = 12.0 + phase * (30.0 + 76.0 * glow_heat);
                 let x = 320.0 + ang.cos() * dist;
                 let y = 332.0 + ang.sin() * dist * 1.1;
-                gfx::glow(x, y, 4.5, fade(rgb(0xFFC46B), glow_heat * (1.0 - phase) * 0.95 * a));
+                gfx::light(x, y, 4.5, fade(rgb(0xFFC46B), glow_heat * (1.0 - phase) * 0.95 * a));
             }
         }
     }
@@ -557,17 +550,15 @@ fn act_breach(game: &Game, t: f32) {
     if after >= 0.0 {
         let fade_out = (1.0 - after / 0.95).clamp(0.0, 1.0);
         if fade_out > 0.0 {
-            gfx::additive(|| {
-                for k in 0..28u32 {
-                    let ang = hash(k * 7 + 1) * TAU;
-                    let speed = 110.0 + hash(k * 7 + 2) * 250.0;
-                    let x = 320.0 + ang.cos() * speed * after;
-                    let y = 330.0 + ang.sin() * speed * after + 220.0 * after * after;
-                    let size = 4.0 + hash(k * 7 + 4) * 4.0;
-                    let c = mix(rgb(0xFFE08A), rgb(0xFF8A3C), hash(k * 7 + 5));
-                    gfx::glow(x, y, size, fade(c, fade_out * 0.9));
-                }
-            });
+            for k in 0..perf::pick(28u32, 16u32) {
+                let ang = hash(k * 7 + 1) * TAU;
+                let speed = 110.0 + hash(k * 7 + 2) * 250.0;
+                let x = 320.0 + ang.cos() * speed * after;
+                let y = 330.0 + ang.sin() * speed * after + 220.0 * after * after;
+                let size = 4.0 + hash(k * 7 + 4) * 4.0;
+                let c = mix(rgb(0xFFE08A), rgb(0xFF8A3C), hash(k * 7 + 5));
+                gfx::light(x, y, size, fade(c, fade_out * 0.9));
+            }
         }
     }
 
@@ -622,19 +613,18 @@ fn act_title(game: &Game, t: f32) {
 
     // Warm stage with embers drifting up.
     gfx::grad_v(-12.0, -12.0, W + 24.0, H + 24.0, rgb(0x2A140D), rgb(0x0A0707));
-    gfx::additive(|| {
-        let pulse = 0.24 + 0.05 * (t * 2.2).sin();
-        gfx::glow(236.0, 290.0, 250.0, fade(rgb(HOT), pulse));
-        gfx::glow(236.0, 322.0, 130.0, fade(rgb(FLAME), 0.30));
-        for i in 0..34u32 {
-            let seed = i as f32 * 0.618;
-            let speed = 22.0 + (i % 7) as f32 * 6.0;
-            let x = 16.0 + (seed * 1.37).fract() * 608.0 + (t * 0.7 + seed * 3.0).sin() * 12.0;
-            let y = H + 16.0 - (t * speed + seed * 46.0) % (H + 36.0);
-            let size = 3.5 + (i % 4) as f32 * 2.2;
-            gfx::glow(x, y, size, fade(rgb(0xFF9A4A), 0.55));
-        }
-    });
+    let pulse = 0.24 + 0.05 * (t * 2.2).sin();
+    gfx::light(236.0, 290.0, perf::pick(250.0, 190.0), fade(rgb(HOT), pulse));
+    gfx::light(236.0, 322.0, 130.0, fade(rgb(FLAME), 0.30));
+    for i in 0..perf::pick(34u32, 18u32) {
+        let seed = i as f32 * 0.618;
+        let speed = 22.0 + (i % 7) as f32 * 6.0;
+        let x = 16.0 + (seed * 1.37).fract() * 608.0 + (t * 0.7 + seed * 3.0).sin() * 12.0;
+        let y = H + 16.0 - (t * speed + seed * 46.0) % (H + 36.0);
+        let size = 3.5 + (i % 4) as f32 * 2.2;
+        gfx::light(x, y, size, fade(rgb(0xFF9A4A), 0.55));
+    }
+    flush_now();
     gfx::grad_v(0.0, 368.0, W, 112.0, fade(rgb(0x1A0D0A), 0.0), fade(rgb(0x090606), 0.95));
 
     // Title, rule and tagline.
@@ -657,12 +647,11 @@ fn act_title(game: &Game, t: f32) {
         let a = t * 1.4 + k as f32 * TAU / n as f32 + 3.61;
         (236.0 + a.cos() * 118.0, 300.0 + a.sin() * 30.0)
     };
-    gfx::additive(|| {
-        for k in 0..weapons.len() {
-            let (wx, wy) = orbit(k);
-            gfx::glow(wx, wy, 30.0, fade(rgb(GOLD), 0.28));
-        }
-    });
+    for k in 0..weapons.len() {
+        let (wx, wy) = orbit(k);
+        gfx::light(wx, wy, 30.0, fade(rgb(GOLD), 0.28));
+    }
+    flush_now();
     for (k, id) in weapons.iter().enumerate() {
         let (wx, wy) = orbit(k);
         let deg = (t * 1.4 + k as f32 * TAU / n as f32 + 3.61) * 57.2958 + 90.0 + k as f32 * 40.0;
@@ -675,9 +664,8 @@ fn act_title(game: &Game, t: f32) {
     let tilt = (t * 1.7).sin() * 3.2;
     let frame = [1, 0, 2, 0][((t * 6.4) as usize) % 4];
     gfx::ellipse(236.0, 396.0, 58.0 - hop * 10.0, 12.0, fade(rgb(0x000000), 0.45));
-    gfx::additive(|| {
-        gfx::glow(236.0, 388.0, 118.0, fade(rgb(0xFF8A3C), 0.18));
-    });
+    gfx::light(236.0, 388.0, 118.0, fade(rgb(0xFF8A3C), 0.18));
+    flush_now();
     sprites::draw_anim_ex(sprites::player(ch), frame, 236.0, 298.0 + bob, 180.0, tilt, 1.0 + 0.035 * hop, rgb(WHITE), 0.0);
 
     // Who is on shift tonight, on a small plaque to the right.

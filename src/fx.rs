@@ -2,6 +2,7 @@
 //! rings, beams, floating numbers and the shake of the camera.
 
 use crate::gfx::{self, rgb, Align};
+use crate::perf;
 use forge_core::text::{tr, Lang};
 use forge_core::{EnemyKind, Event};
 use raylib_sys::Color;
@@ -10,6 +11,8 @@ const GOLD: u32 = 0xFFD166;
 
 /// Sparks stop spawning at this many, so a crowd cannot sink the handheld.
 const MAX_PARTS: usize = 520;
+/// The RK3326 gets a smaller particle budget and fewer sparks per burst.
+const LOW_MAX_PARTS: usize = 240;
 
 struct Part {
     x: f32,
@@ -127,8 +130,10 @@ impl Fx {
     }
 
     fn burst(&mut self, x: f32, y: f32, count: usize, speed: f32, life: f32, size: f32, color: Color, glow: bool) {
+        let count = perf::pick(count, (count * 2 / 3).max(1));
+        let cap = perf::pick(MAX_PARTS, LOW_MAX_PARTS);
         for _ in 0..count {
-            if self.parts.len() >= MAX_PARTS {
+            if self.parts.len() >= cap {
                 return;
             }
             let angle = self.unit() * std::f32::consts::TAU;
@@ -498,13 +503,9 @@ impl Fx {
         )
     }
 
-    /// Draws everything in world coordinates.
-    ///
-    /// All additive light is batched into ONE blend-mode switch. Switching
-    /// blend mode flushes raylib's batch; a switch per particle (up to 520 a
-    /// frame) was the main source of the handheld stutter.
-    pub fn draw(&self) {
-        // Regular alpha-blended pass: expanding rings and solid debris.
+    /// The alpha-blended part of the effects: expanding rings and solid
+    /// debris. Drawn before the world's single additive light pass.
+    pub fn draw_alpha(&self) {
         for ring in &self.rings {
             let t = 1.0 - ring.life / ring.max;
             let radius = ring.r0 + (ring.r1 - ring.r0) * gfx::ease_out(t);
@@ -517,60 +518,68 @@ impl Fx {
                 gfx::circle(part.x, part.y, part.size * alpha, gfx::fade(part.color, alpha));
             }
         }
+    }
 
-        // Single additive pass for every light source.
-        gfx::additive(|| {
-            for slash in &self.slashes {
-                let alpha = slash.life / slash.max;
-                let sweep = (1.0 - alpha).clamp(0.0, 1.0);
-                let center = slash.angle.to_degrees();
-                let half = (slash.half.to_degrees() * (0.55 + 0.45 * sweep)).max(4.0);
-                let reach = slash.range * (0.82 + 0.18 * sweep);
-                gfx::ring(
-                    slash.x,
-                    slash.y,
-                    reach * 0.55,
-                    reach,
-                    center - half,
-                    center + half,
-                    gfx::fade(slash.color, 0.75 * alpha),
-                );
-                gfx::ring(
-                    slash.x,
-                    slash.y,
-                    reach * 0.92,
-                    reach,
-                    center - half,
-                    center + half,
-                    gfx::fade(rgb(0xFFFFFF), 0.7 * alpha),
-                );
-            }
-            for flame in &self.flames {
-                let alpha = flame.life / flame.max;
-                // A jet of small puffs: golden by the nozzle, deep orange at the tip.
-                for step in 1..=7 {
-                    let t = step as f32 / 7.0;
-                    let distance = flame.range * t;
-                    let (x, y) = (flame.x + flame.angle.cos() * distance, flame.y + flame.angle.sin() * distance);
-                    let radius = (distance * flame.half.tan() * 0.55).max(3.0);
-                    let color = gfx::mix(rgb(0xFFD27A), rgb(0xFF5A1F), t);
-                    gfx::circle(x, y, radius, gfx::fade(color, 0.16 * alpha));
-                }
-            }
-            for beam in &self.beams {
-                let alpha = beam.life / beam.max;
-                gfx::line(beam.x0, beam.y0, beam.x1, beam.y1, beam.width * 1.6, gfx::fade(beam.color, 0.4 * alpha));
-                gfx::line(beam.x0, beam.y0, beam.x1, beam.y1, beam.width * 0.45, gfx::fade(rgb(0xFFFFFF), 0.85 * alpha));
-            }
-            for part in &self.parts {
-                if part.glow {
-                    let alpha = part.life / part.max;
-                    gfx::circle(part.x, part.y, part.size * (0.6 + 0.4 * alpha), gfx::fade(part.color, alpha));
-                }
-            }
-        });
+    /// Whether there is anything for the additive pass to draw.
+    pub fn has_light(&self) -> bool {
+        !self.slashes.is_empty() || !self.flames.is_empty() || !self.beams.is_empty() || self.parts.iter().any(|part| part.glow)
+    }
 
-        // Floating numbers sit on top, with their normal-blended outlines.
+    /// The additive part of the effects: blade arcs, flame jets, beams and
+    /// glowing sparks. Call inside the world's one `gfx::additive` block.
+    pub fn draw_light(&self) {
+        for slash in &self.slashes {
+            let alpha = slash.life / slash.max;
+            let sweep = (1.0 - alpha).clamp(0.0, 1.0);
+            let center = slash.angle.to_degrees();
+            let half = (slash.half.to_degrees() * (0.55 + 0.45 * sweep)).max(4.0);
+            let reach = slash.range * (0.82 + 0.18 * sweep);
+            gfx::ring(
+                slash.x,
+                slash.y,
+                reach * 0.55,
+                reach,
+                center - half,
+                center + half,
+                gfx::fade(slash.color, 0.75 * alpha),
+            );
+            gfx::ring(
+                slash.x,
+                slash.y,
+                reach * 0.92,
+                reach,
+                center - half,
+                center + half,
+                gfx::fade(rgb(0xFFFFFF), 0.7 * alpha),
+            );
+        }
+        for flame in &self.flames {
+            let alpha = flame.life / flame.max;
+            // A jet of small puffs: golden by the nozzle, deep orange at the tip.
+            for step in 1..=7 {
+                let t = step as f32 / 7.0;
+                let distance = flame.range * t;
+                let (x, y) = (flame.x + flame.angle.cos() * distance, flame.y + flame.angle.sin() * distance);
+                let radius = (distance * flame.half.tan() * 0.55).max(3.0);
+                let color = gfx::mix(rgb(0xFFD27A), rgb(0xFF5A1F), t);
+                gfx::circle(x, y, radius, gfx::fade(color, 0.16 * alpha));
+            }
+        }
+        for beam in &self.beams {
+            let alpha = beam.life / beam.max;
+            gfx::line(beam.x0, beam.y0, beam.x1, beam.y1, beam.width * 1.6, gfx::fade(beam.color, 0.4 * alpha));
+            gfx::line(beam.x0, beam.y0, beam.x1, beam.y1, beam.width * 0.45, gfx::fade(rgb(0xFFFFFF), 0.85 * alpha));
+        }
+        for part in &self.parts {
+            if part.glow {
+                let alpha = part.life / part.max;
+                gfx::circle(part.x, part.y, part.size * (0.6 + 0.4 * alpha), gfx::fade(part.color, alpha));
+            }
+        }
+    }
+
+    /// Floating numbers sit on top, with their normal-blended outlines.
+    pub fn draw_notes(&self) {
         for note in &self.notes {
             let alpha = (note.life / note.max).min(1.0);
             gfx::text_outlined(

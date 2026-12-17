@@ -250,6 +250,8 @@ pub struct Run {
     pub kills: u32,
     pub boss_id: Option<u32>,
     bonus: SetBonus,
+    /// Cached sum of every owned item's effect; rebuilt when an item arrives.
+    effect: ItemEffect,
     mix: Vec<(EnemyKind, f32)>,
     budget: f32,
     interval: f32,
@@ -314,6 +316,7 @@ impl Run {
             kills: 0,
             boss_id: None,
             bonus,
+            effect,
             mix: waves::mix(wave),
             budget,
             interval,
@@ -336,7 +339,7 @@ impl Run {
     }
 
     fn effect(&self) -> ItemEffect {
-        item_totals(&self.items)
+        self.effect
     }
 
     /// A carried gear set changes what every weapon does.
@@ -1584,6 +1587,7 @@ impl Run {
     fn acquire_item(&mut self, item: ItemId) {
         let old_max = self.player.max_hp;
         self.items.push(item);
+        self.effect = item_totals(&self.items);
         let new_max = items::max_hp(&self.build, &self.items, self.character.def().hp);
         let delta = new_max - old_max;
         if delta > 0.0 {

@@ -45,7 +45,15 @@ Original game: its characters, art, sound and levels are the project's own.
 - **Not in the first version:** achievements, multiplayer, rumble, touch, and
   third-party art.
 - **Target:** Gizlet OS handhelds only (`aarch64-unknown-linux-gnu`, `lite`),
-  laid out for the R36S's 640×480 and the R36MAX2's 1024×768. No Windows, macOS
+  laid out for the R36S's 640×480 and the R36MAX2's 1024×768, and tuned for
+  the two boards inside them: the RK3326 (R36S) runs a light tier and the
+  H700 (R36MAX2, and desktops) the full one. `src/perf.rs` picks the tier
+  from the CPU's device-tree name, `/proc/cpuinfo` or clock (override with
+  `FORGE_QUALITY`). Both tiers share one batched additive light pass per
+  frame, baked backdrop and floor textures, cached text widths, preloaded
+  sprite atlases and a capped catch-up step; the light tier also draws
+  4-way text outlines instead of 8, keeps fewer particles and embers, and
+  trims glow radii and decorative ambient lights. No Windows, macOS
   or web package, by the owner's decision.
 - **Publication:** from GitHub. A push to `main` publishes a development
   release; the tag `v<version>` publishes the stable one.
@@ -111,6 +119,7 @@ the robot and left/right picks the danger level D0–D3.
 | `GIZLET_LANG` | `en` for English; Simplified Chinese otherwise. |
 | `GIZLET_FONT_DIR` | The Runtime's shared fonts (Gizlet Sans). |
 | `FORGE_FONT` | A TTF or OTF file to draw text with when there is no Gizlet Sans. Without a font that draws both English and Chinese the game falls back to English. |
+| `FORGE_QUALITY` | `low` or `high` forces the performance tier instead of detecting RK3326 (low) or H700 / desktop (high). |
 
 ## Credits and licence
 
