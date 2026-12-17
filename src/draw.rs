@@ -332,6 +332,12 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
         forge_core::EnemyKind::Spark | forge_core::EnemyKind::Molten => {
             gfx::additive(|| gfx::glow(x, y, r * 2.3, gfx::fade(hot, 0.3)));
         }
+        forge_core::EnemyKind::Cinder => {
+            gfx::additive(|| gfx::glow(x, y, r * 1.9, gfx::fade(hot, 0.2)));
+        }
+        forge_core::EnemyKind::Ember => {
+            gfx::additive(|| gfx::glow(x, y, r * 2.2, gfx::fade(hot, 0.24)));
+        }
         _ => {}
     }
     // A sprite is a little larger than the collision circle so the art reads.
@@ -379,7 +385,7 @@ fn player_shape(run: &Run, time: f32) {
     }
     let d = PLAYER_RADIUS * 2.9;
     let bob = (time * 3.0).sin() * 1.2;
-    sprites::draw(sprites::player(), x, y + bob, d, gfx::rgb(0xFFFFFF), 0.0);
+    sprites::draw(sprites::player(run.character), x, y + bob, d, gfx::rgb(0xFFFFFF), 0.0);
     // Heat gauge lives on the robot: a ring that fills as the furnace heats.
     if heat > 0.02 {
         gfx::ring(x, y, PLAYER_RADIUS + 4.0, PLAYER_RADIUS + 6.5, -90.0, -90.0 + 360.0 * heat, core);
@@ -837,19 +843,22 @@ fn character(game: &Game, fx: &Fx) {
             // The robot's own rule: its name and what it changes.
             gfx::text(tr(lang, id.trait_name()), x + w / 2.0, y + 67.0, 12.0, rgb(GOLD), Align::Center);
             gfx::text_wrapped(tr(lang, id.trait_desc()), x + 8.0, y + 82.0, w - 16.0, 10.0, 12.0, rgb(TEXT), Align::Center);
+            // The robot itself, standing in the bottom-right corner.
+            sprites::draw(sprites::player(*id), x + w - 29.0, y + h - 29.0, 50.0, gfx::rgb(0xFFFFFF), 0.0);
             let weapon = def.weapons[0];
-            gfx::rrect(x + 12.0, y + 138.0, 32.0, 32.0, 6.0, rgb(PANEL_HI));
-            weapon_icon(weapon, x + 28.0, y + 154.0, 1.0, rgb(TEXT));
-            gfx::text(tr(lang, weapon.def().name), x + 50.0, y + 140.0, 11.0, rgb(GOLD), Align::Left);
+            gfx::rrect(x + 12.0, y + 139.0, 30.0, 30.0, 6.0, rgb(PANEL_HI));
+            weapon_icon(weapon, x + 27.0, y + 154.0, 0.95, rgb(TEXT));
+            gfx::text(tr(lang, weapon.def().name), x + 47.0, y + 141.0, 11.0, rgb(GOLD), Align::Left);
             let stats = format!("HP {:.0}   x{:.2}", def.hp, def.cooling);
-            gfx::text(&stats, x + 50.0, y + 156.0, 10.0, rgb(DIM), Align::Left);
+            gfx::text(&stats, x + 47.0, y + 157.0, 10.0, rgb(DIM), Align::Left);
         } else {
             gfx::text(tr(lang, def.name), x + w / 2.0, y + 4.0, 19.0, gfx::fade(rgb(TEXT), 0.45), Align::Center);
-            gfx::rrect(x + 26.0, y + 50.0, w - 52.0, h - 68.0, 8.0, gfx::fade(rgb(0x0E0B0A), 0.6));
-            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 72.0, 20.0, rgb(DIM), Align::Center);
+            // A dimmed silhouette of the robot, still waiting behind the lock.
+            sprites::draw(sprites::player(*id), x + w / 2.0, y + 82.0, 58.0, gfx::fade(rgb(0x8C7C76), 0.5), 0.0);
+            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 116.0, 19.0, rgb(DIM), Align::Center);
             let unlock = def.unlock.map_or(0, |unlock| unlock.def().cost);
             let line = format!("{} {}", tr(lang, Key::HudCores), unlock);
-            gfx::text(&line, x + w / 2.0, y + 110.0, 15.0, rgb(GOLD), Align::Center);
+            gfx::text(&line, x + w / 2.0, y + 142.0, 15.0, rgb(GOLD), Align::Center);
         }
     }
     footer_key(lang, Key::HintCharacter);
