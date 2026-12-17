@@ -1,6 +1,7 @@
-//! What stays between runs: cores and permanent unlocks.
+//! What stays between runs: cores, permanent unlocks and the records kept
+//! at each danger level.
 
-use crate::content::{Character, UnlockId, WeaponId};
+use crate::content::{danger_core_mult, Character, UnlockId, WeaponId, MAX_DANGER};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Meta {
@@ -9,6 +10,10 @@ pub struct Meta {
     pub best_wave: u32,
     pub runs: u32,
     pub wins: u32,
+    /// The danger level last chosen on the robot screen.
+    pub danger: u8,
+    /// Best wave reached at each danger level, D0 through D3.
+    pub best_by_danger: [u32; 4],
 }
 
 impl Meta {
@@ -40,15 +45,25 @@ impl Meta {
             .map_or(true, |unlock| self.is_unlocked(unlock))
     }
 
-    /// Books a finished run and returns the cores it earned.
-    pub fn record_run(&mut self, waves_cleared: u32, won: bool) -> i32 {
-        let earned = waves_cleared as i32 + if won { 10 } else { 0 };
+    /// Best wave reached at a danger level.
+    pub fn best_at(&self, danger: u8) -> u32 {
+        self.best_by_danger[danger.min(MAX_DANGER) as usize]
+    }
+
+    /// Books a finished run and returns the cores it earned. Higher danger
+    /// pays more cores for the same waves.
+    pub fn record_run(&mut self, waves_cleared: u32, won: bool, danger: u8) -> i32 {
+        let danger = danger.min(MAX_DANGER);
+        let base = waves_cleared as f32 + if won { 10.0 } else { 0.0 };
+        let earned = (base * danger_core_mult(danger)).round() as i32;
         self.cores += earned;
         self.runs += 1;
         if won {
             self.wins += 1;
         }
         self.best_wave = self.best_wave.max(waves_cleared);
+        let slot = &mut self.best_by_danger[danger as usize];
+        *slot = (*slot).max(waves_cleared);
         earned
     }
 }
@@ -111,13 +126,27 @@ mod tests {
     #[test]
     fn a_run_pays_cores_for_the_waves_it_cleared() {
         let mut meta = Meta::default();
-        assert_eq!(meta.record_run(6, false), 6);
+        assert_eq!(meta.record_run(6, false, 0), 6);
         assert_eq!(meta.cores, 6);
         assert_eq!(meta.best_wave, 6);
-        assert_eq!(meta.record_run(20, true), 30);
+        assert_eq!(meta.best_at(0), 6);
+        assert_eq!(meta.record_run(20, true, 0), 30);
         assert_eq!(meta.cores, 36);
         assert_eq!(meta.best_wave, 20);
         assert_eq!(meta.runs, 2);
         assert_eq!(meta.wins, 1);
+    }
+
+    #[test]
+    fn danger_pays_more_cores_and_keeps_its_own_record() {
+        let mut meta = Meta::default();
+        assert_eq!(meta.record_run(10, false, 1), 15, "D1 pays 1.5x");
+        assert_eq!(meta.best_at(0), 0);
+        assert_eq!(meta.best_at(1), 10);
+        assert_eq!(meta.record_run(10, true, 3), 50, "D3 pays 2.5x of 20");
+        assert_eq!(meta.cores, 65);
+        assert_eq!(meta.best_at(3), 10);
+        assert_eq!(meta.best_at(1), 10, "other ladders keep their records");
+        assert_eq!(meta.best_wave, 10);
     }
 }

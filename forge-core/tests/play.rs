@@ -51,8 +51,13 @@ fn bot_wave_input(run: &Run) -> WaveInput {
 fn bot_intent(game: &Game) -> Intent {
     let mut intent = Intent::default();
     match game.phase {
-        Phase::Title | Phase::Character | Phase::LevelUp | Phase::Results => {
-            intent.confirm = true
+        Phase::Title | Phase::Character | Phase::LevelUp => intent.confirm = true,
+        Phase::Results => {
+            if game.results.is_some_and(|results| results.choice) {
+                intent.back = true;
+            } else {
+                intent.confirm = true;
+            }
         }
         Phase::Unlocks => intent.back = true,
         Phase::Wave => {
@@ -70,7 +75,7 @@ fn bot_intent(game: &Game) -> Intent {
                 return intent;
             };
             let offers = shop.offers.len();
-            let max_hp = carry.build.max_hp(game.character.def().hp);
+            let max_hp = forge_core::items::max_hp(&carry.build, &carry.items, game.character.def().hp);
             let needs_repair = carry.hp < max_hp * 0.5
                 && !shop.repaired
                 && carry.materials >= forge_core::shop::repair_cost(game.next_wave);
@@ -114,7 +119,8 @@ fn check_run_invariants(run: &Run) {
         assert!(enemy.hp > 0.0 || run.state != RunState::Running);
     }
     for pickup in &run.pickups {
-        assert!(pickup.value > 0);
+        assert!(!pickup.taken);
+        assert_eq!(pickup.kind == forge_core::sim::PickupKind::Scrap, pickup.value > 0);
     }
 }
 
@@ -126,6 +132,8 @@ fn the_same_seed_and_the_same_hands_give_the_same_wave() {
             materials: 0,
             build: Build::default(),
             weapons: vec![WeaponInst::new(WeaponId::Rivet, 1)],
+            items: Vec::new(),
+            danger: 0,
         };
         let mut run = Run::new(seed, 6, Character::Apprentice, carry);
         for tick in 0..2400 {
@@ -155,7 +163,9 @@ fn a_wave_ends_when_its_time_runs_out() {
         materials: 0,
         build: Build::default(),
         weapons: vec![WeaponInst::new(WeaponId::Hammer, 1)],
-    };
+            items: Vec::new(),
+            danger: 0,
+        };
     let mut run = Run::new(7, 1, Character::Apprentice, carry);
     let mut ticks = 0;
     while run.state == RunState::Running {
@@ -187,7 +197,9 @@ fn a_whole_run_plays_out_from_title_to_results() {
         }
         assert!(events.len() < 400, "one tick cannot report that much");
         ticks += 1;
-        if game.phase == Phase::Results {
+        if game.phase == Phase::Results
+            && !game.results.is_some_and(|results| results.choice)
+        {
             break;
         }
         assert!(ticks < 400_000, "a run should finish inside 400k ticks");
@@ -280,7 +292,9 @@ fn a_strong_robot_can_melt_the_furnace_heart() {
         .into_iter()
         .map(|id| WeaponInst::new(id, 3))
         .collect(),
-    };
+            items: Vec::new(),
+            danger: 0,
+        };
     let mut run = Run::new(31337, LAST_WAVE, Character::Apprentice, carry);
     let mut boss_seen = false;
     let mut ticks = 0;
@@ -310,6 +324,8 @@ fn every_weapon_can_fire_and_melt_slag() {
             materials: 0,
             build,
             weapons: vec![WeaponInst::new(id, 2)],
+            items: Vec::new(),
+            danger: 0,
         };
         let mut run = Run::new(9, 4, Character::Apprentice, carry);
         for _ in 0..60 * 20 {
@@ -326,7 +342,9 @@ fn enemies_stay_out_of_each_other() {
         materials: 0,
         build: Build::default(),
         weapons: Vec::new(),
-    };
+            items: Vec::new(),
+            danger: 0,
+        };
     let mut run = Run::new(5, 12, Character::Apprentice, carry);
     for _ in 0..60 * 40 {
         run.step(WaveInput::default());
@@ -357,7 +375,9 @@ fn every_enemy_kind_can_appear_and_die() {
         materials: 0,
         build,
         weapons: vec![WeaponInst::new(WeaponId::Hammer, 5), WeaponInst::new(WeaponId::Rivet, 5)],
-    };
+            items: Vec::new(),
+            danger: 0,
+        };
     let mut seen: Vec<EnemyKind> = Vec::new();
     for wave in [1, 3, 5, 6, 8, 11, 13, 15] {
         let mut run = Run::new(1000 + wave as u64, wave, Character::Apprentice, carry.clone());
@@ -391,7 +411,9 @@ fn elites_turn_up_on_elite_waves_and_are_bigger_and_tougher() {
         materials: 0,
         build: Build::default(),
         weapons: vec![WeaponInst::new(WeaponId::Rivet, 1)],
-    };
+            items: Vec::new(),
+            danger: 0,
+        };
     let mut total = 0;
     for wave in 1..=7 {
         let run = Run::new(11, wave, Character::Apprentice, carry.clone());
@@ -428,6 +450,8 @@ fn every_robot_can_start_a_wave_with_its_own_weapon() {
                 .iter()
                 .map(|id| WeaponInst::new(*id, 1))
                 .collect(),
+            items: Vec::new(),
+            danger: 0,
         };
         let mut run = Run::new(3, 1, character, carry);
         assert_eq!(run.player.weapons.len(), def.weapons.len());

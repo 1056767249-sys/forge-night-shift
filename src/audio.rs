@@ -253,6 +253,12 @@ pub fn sfx_for(event: &Event) -> Option<(Sfx, f32)> {
         Event::Swing { .. } => (Sfx::Saw, 0.4),
         Event::Blast { radius, .. } => (Sfx::Slam, if *radius > 100.0 { 0.9 } else { 0.62 }),
         Event::Arc { .. } => (Sfx::Beam, 0.42),
+        Event::ArcCrit { .. } => (Sfx::Beam, 0.36),
+        Event::Healed { .. } => (Sfx::Pickup, 0.55),
+        Event::ItemFound { .. } => (Sfx::Unlock, 0.55),
+        Event::Sold(_) => (Sfx::Buy, 0.5),
+        Event::Replaced => (Sfx::Confirm, 0.55),
+        Event::LockToggled => (Sfx::Confirm, 0.4),
         Event::Pulse { .. } => (Sfx::Saw, 0.36),
         Event::Beam { width, .. } => {
             if *width > 16.0 {

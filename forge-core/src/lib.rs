@@ -5,6 +5,7 @@
 pub mod content;
 pub mod game;
 pub mod heat;
+pub mod items;
 pub mod meta;
 pub mod rng;
 pub mod save;
@@ -14,14 +15,16 @@ pub mod text;
 pub mod waves;
 
 pub use content::{
-    Build, Character, EnemyKind, Rarity, Stat, UnlockId, WeaponId, WeaponInst, ARENA_H, ARENA_W,
-    DT, LAST_WAVE, MAX_WEAPONS,
+    Build, Character, EnemyKind, Rarity, Stat, UnlockId, WeaponId, WeaponInst, WeaponTag, ARENA_H,
+    ARENA_W, DT, LAST_WAVE, MAX_DANGER, MAX_WEAPONS,
 };
-pub use game::{Game, Intent, Phase, Results, StatChoice, TitleItem};
+pub use game::{Game, Intent, Phase, Pick, Results, StatChoice, TitleItem};
 pub use heat::Heat;
+pub use items::{ItemEffect, ItemGlyph, ItemId, ITEMS};
 pub use meta::Meta;
 pub use rng::Rng;
 pub use save::{RunSave, SaveData};
 pub use shop::{BuyError, BuyOutcome, Offer, OfferKind, ShopState};
-pub use sim::{Carry, Enemy, Event, Run, RunState, WaveInput};
+pub use sim::{Carry, Enemy, Event, Pickup, PickupKind, Run, RunState, WaveInput};
 pub use text::{tr, Key, Lang};
+pub use waves::{WaveDef, WaveKind};

@@ -15,6 +15,33 @@ pub const BASE_PICKUP_RANGE: f32 = 64.0;
 pub const SPARE_PARTS_SCRAP: i32 = 25;
 pub const LEVEL_CHOICES: usize = 4;
 
+/// The highest danger level a run can be started on.
+pub const MAX_DANGER: u8 = 3;
+
+fn danger(danger: u8) -> f32 {
+    danger.min(MAX_DANGER) as f32
+}
+
+/// Enemy health added per danger level: +25% each.
+pub fn danger_hp_mult(danger_level: u8) -> f32 {
+    1.0 + 0.25 * danger(danger_level)
+}
+
+/// Enemy touch damage added per danger level: +12% each.
+pub fn danger_touch_mult(danger_level: u8) -> f32 {
+    1.0 + 0.12 * danger(danger_level)
+}
+
+/// Wave budget added per danger level: +12% each.
+pub fn danger_budget_mult(danger_level: u8) -> f32 {
+    1.0 + 0.12 * danger(danger_level)
+}
+
+/// Cores earned from a run: +50% per danger level.
+pub fn danger_core_mult(danger_level: u8) -> f32 {
+    1.0 + 0.5 * danger(danger_level)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum UnlockId {
     Rail,
@@ -105,9 +132,18 @@ pub const WEAPONS: [WeaponId; 14] = [
     WeaponId::SteamCannon,
 ];
 
+/// How a weapon delivers its damage; items can favour one way of fighting.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WeaponTag {
+    Melee,
+    Ranged,
+    Thrown,
+}
+
 pub struct WeaponDef {
     pub name: Key,
     pub desc: Key,
+    pub tag: WeaponTag,
     pub damage: f32,
     pub cooldown: f32,
     pub range: f32,
@@ -127,6 +163,7 @@ impl WeaponId {
                 range: 92.0,
                 heat: 3.6,
                 price: 18,
+                tag: WeaponTag::Melee,
                 unlock: None,
             },
             WeaponId::Rivet => WeaponDef {
@@ -137,6 +174,7 @@ impl WeaponId {
                 range: 420.0,
                 heat: 0.9,
                 price: 14,
+                tag: WeaponTag::Ranged,
                 unlock: None,
             },
             WeaponId::Torch => WeaponDef {
@@ -147,6 +185,7 @@ impl WeaponId {
                 range: 190.0,
                 heat: 0.24,
                 price: 16,
+                tag: WeaponTag::Melee,
                 unlock: None,
             },
             WeaponId::Flamer => WeaponDef {
@@ -157,6 +196,7 @@ impl WeaponId {
                 range: 170.0,
                 heat: 0.24,
                 price: 16,
+                tag: WeaponTag::Ranged,
                 unlock: None,
             },
             WeaponId::Rail => WeaponDef {
@@ -167,6 +207,7 @@ impl WeaponId {
                 range: 640.0,
                 heat: 6.2,
                 price: 26,
+                tag: WeaponTag::Ranged,
                 unlock: Some(UnlockId::Rail),
             },
             WeaponId::Saw => WeaponDef {
@@ -177,6 +218,7 @@ impl WeaponId {
                 range: 78.0,
                 heat: 0.42,
                 price: 22,
+                tag: WeaponTag::Melee,
                 unlock: Some(UnlockId::Saw),
             },
             WeaponId::Wrench => WeaponDef {
@@ -187,6 +229,7 @@ impl WeaponId {
                 range: 100.0,
                 heat: 2.2,
                 price: 15,
+                tag: WeaponTag::Melee,
                 unlock: None,
             },
             WeaponId::Nailgun => WeaponDef {
@@ -197,6 +240,7 @@ impl WeaponId {
                 range: 250.0,
                 heat: 1.0,
                 price: 15,
+                tag: WeaponTag::Ranged,
                 unlock: None,
             },
             WeaponId::Harpoon => WeaponDef {
@@ -207,6 +251,7 @@ impl WeaponId {
                 range: 480.0,
                 heat: 2.2,
                 price: 21,
+                tag: WeaponTag::Ranged,
                 unlock: None,
             },
             WeaponId::Drill => WeaponDef {
@@ -217,6 +262,7 @@ impl WeaponId {
                 range: 66.0,
                 heat: 0.35,
                 price: 16,
+                tag: WeaponTag::Melee,
                 unlock: None,
             },
             WeaponId::Molotov => WeaponDef {
@@ -227,6 +273,7 @@ impl WeaponId {
                 range: 340.0,
                 heat: 2.4,
                 price: 19,
+                tag: WeaponTag::Thrown,
                 unlock: None,
             },
             WeaponId::ArcWelder => WeaponDef {
@@ -237,6 +284,7 @@ impl WeaponId {
                 range: 300.0,
                 heat: 1.4,
                 price: 22,
+                tag: WeaponTag::Ranged,
                 unlock: None,
             },
             WeaponId::Anvil => WeaponDef {
@@ -247,6 +295,7 @@ impl WeaponId {
                 range: 520.0,
                 heat: 5.5,
                 price: 28,
+                tag: WeaponTag::Thrown,
                 unlock: None,
             },
             WeaponId::SteamCannon => WeaponDef {
@@ -257,6 +306,7 @@ impl WeaponId {
                 range: 150.0,
                 heat: 0.9,
                 price: 17,
+                tag: WeaponTag::Ranged,
                 unlock: None,
             },
         }
@@ -911,6 +961,35 @@ impl Character {
                 heat_mult: 0.72,
                 crit: 0.0,
             },
+        }
+    }
+
+    /// The robot's own rule, the thing it does that the others do not.
+    pub fn trait_name(self) -> Key {
+        match self {
+            Character::Apprentice => Key::TraitApprentice,
+            Character::Rigger => Key::TraitRigger,
+            Character::Sparky => Key::TraitSparky,
+            Character::Welder => Key::TraitWelder,
+            Character::Stoker => Key::TraitStoker,
+        }
+    }
+
+    pub fn trait_desc(self) -> Key {
+        match self {
+            Character::Apprentice => Key::TraitApprenticeDesc,
+            Character::Rigger => Key::TraitRiggerDesc,
+            Character::Sparky => Key::TraitSparkyDesc,
+            Character::Welder => Key::TraitWelderDesc,
+            Character::Stoker => Key::TraitStokerDesc,
+        }
+    }
+
+    /// How many free upgrade cards the wave-end bonus offers this robot.
+    pub fn choice_count(self) -> usize {
+        match self {
+            Character::Apprentice => LEVEL_CHOICES + 1,
+            _ => LEVEL_CHOICES,
         }
     }
 

@@ -1,10 +1,10 @@
 id = "io.gizlet.forge-night-shift"
-version = "0.4.0"
+version = "0.5.0"
 kind = "app"
 name = "Forge Night Shift"
 category = "game"
 subcategories = ["action", "arcade", "shooter"]
-description = "Survive twenty waves of slag in a foundry where your weapons fire on their own. Ride the heat gauge and vent it at the right moment to stay alive."
+description = "Survive twenty waves of slag in a foundry where your weapons fire on their own. Ride the heat gauge, bolt on bargain items, pick a danger level and carry on into endless waves."
 color = "#E0662A"
 license = "MIT"
 runtime = 1
@@ -25,7 +25,7 @@ screenshots = [
 zh-CN = "熔炉夜班"
 
 [descriptions]
-zh-CN = "在铸造厂里撑过二十波熔渣怪：武器自动开火，你要盯着过热槽，在最合适的时机排热清场。"
+zh-CN = "在铸造厂里撑过二十波熔渣怪：武器自动开火，你要盯着过热槽，在最合适的时机排热清场；还能挑带代价的道具、选危险等级、挑战无尽波次。"
 
 [about]
 en = "store/about.en.md"

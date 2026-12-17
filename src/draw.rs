@@ -6,13 +6,15 @@ use crate::gfx::{self, rgb, Align, View, H, W};
 use crate::sprites;
 use crate::weapon_art;
 use forge_core::content::{
-    set_counts, set_tier, Rarity, WeaponId, ARENA_H, ARENA_W, CHARACTERS, LAST_WAVE, MAX_WEAPONS,
-    MAX_WEAPON_LEVEL, PLAYER_RADIUS, UNLOCKS, WEAPON_SETS,
+    set_counts, set_tier, Rarity, WeaponId, ARENA_H, ARENA_W, CHARACTERS, LAST_WAVE, MAX_DANGER,
+    MAX_WEAPONS, MAX_WEAPON_LEVEL, PLAYER_RADIUS, UNLOCKS, WEAPON_SETS,
 };
-use forge_core::game::{Game, Phase, TitleItem};
+use forge_core::game::{Game, Phase, Pick, TitleItem};
 use forge_core::heat::{HEAT_MAX, VENT_MIN};
+use forge_core::items::{self as item_rules, ItemGlyph};
 use forge_core::shop::{repair_cost, BuyOutcome, OfferKind};
-use forge_core::sim::{Enemy, Run};
+use forge_core::sim::{Enemy, Pickup, PickupKind, Run};
+use forge_core::waves::WaveKind;
 use forge_core::text::{tr, Key, Lang};
 use raylib_sys::{self as ffi, Camera2D, Color};
 use std::cell::OnceCell;
@@ -90,7 +92,7 @@ fn world(game: &Game, fx: &Fx, view: View) {
     unsafe { ffi::BeginMode2D(camera) };
     floor(fx.time);
     for pickup in &run.pickups {
-        gfx::poly(pickup.x, pickup.y, 4, 5.5, 45.0, rgb(GOLD));
+        pickup_shape(pickup, fx.time);
     }
     for enemy in &run.enemies {
         enemy_shape(enemy, fx.time);
@@ -227,6 +229,97 @@ fn floor(time: f32) {
     });
 }
 
+fn pickup_shape(pickup: &Pickup, time: f32) {
+    if pickup.taken {
+        return;
+    }
+    let (x, y) = (pickup.x, pickup.y);
+    let bob = (time * 3.2 + x * 0.03).sin() * 1.6;
+    match pickup.kind {
+        PickupKind::Scrap => gfx::poly(x, y, 4, 5.5, 45.0, rgb(GOLD)),
+        PickupKind::Heart => {
+            let (hx, hy) = (x, y - 1.0 + bob);
+            gfx::additive(|| gfx::glow(hx, hy, 15.0, gfx::fade(rgb(0xFF5C7A), 0.25)));
+            gfx::circle(hx - 3.2, hy - 2.0, 3.7, rgb(0xFF5C7A));
+            gfx::circle(hx + 3.2, hy - 2.0, 3.7, rgb(0xFF5C7A));
+            gfx::poly(hx, hy + 3.6, 4, 5.0, 45.0, rgb(0xFF5C7A));
+            gfx::circle(hx - 4.0, hy - 3.0, 1.3, rgb(0xFFD9E2));
+        }
+        PickupKind::Crate => {
+            let (cx, cy) = (x, y + bob);
+            gfx::additive(|| gfx::glow(cx, cy, 20.0, gfx::fade(rgb(GOLD), 0.22)));
+            gfx::rrect(cx - 8.0, cy - 8.0, 16.0, 16.0, 3.0, rgb(0x8A5A2E));
+            gfx::rrect_lines(cx - 8.0, cy - 8.0, 16.0, 16.0, 3.0, 1.8, rgb(GOLD));
+            gfx::rect(cx - 8.0, cy - 1.5, 16.0, 3.0, rgb(0x4A2E16));
+            gfx::rect(cx - 1.5, cy - 8.0, 3.0, 16.0, rgb(0x4A2E16));
+            gfx::poly(cx, cy, 4, 3.0, 45.0, rgb(0xFFE08A));
+        }
+    }
+}
+
+/// A tiny pictograph for an item, drawn with the core shapes.
+fn item_glyph(glyph: ItemGlyph, cx: f32, cy: f32, r: f32, color: Color) {
+    match glyph {
+        ItemGlyph::Bolt => gfx::poly(cx, cy, 3, r * 0.95, -90.0, color),
+        ItemGlyph::Heart => {
+            gfx::circle(cx - r * 0.36, cy - r * 0.12, r * 0.46, color);
+            gfx::circle(cx + r * 0.36, cy - r * 0.12, r * 0.46, color);
+            gfx::poly(cx, cy + r * 0.3, 4, r * 0.6, 45.0, color);
+        }
+        ItemGlyph::Boot => {
+            gfx::rect(cx - r * 0.35, cy - r * 0.8, r * 0.5, r * 1.05, color);
+            gfx::rect(cx - r * 0.35, cy + r * 0.25, r * 1.0, r * 0.45, color);
+        }
+        ItemGlyph::Flask => {
+            gfx::rect(cx - r * 0.2, cy - r * 0.85, r * 0.4, r * 0.5, color);
+            gfx::circle(cx, cy + r * 0.2, r * 0.6, color);
+        }
+        ItemGlyph::Shield => gfx::poly(cx, cy, 5, r * 0.9, -90.0, color),
+        ItemGlyph::Gear => {
+            gfx::ring(cx, cy, r * 0.5, r * 0.85, 0.0, 360.0, color);
+            gfx::circle(cx, cy, r * 0.24, color);
+        }
+        ItemGlyph::Magnet => {
+            gfx::poly(cx, cy, 3, r * 0.9, 90.0, color);
+            gfx::circle(cx, cy - r * 0.22, r * 0.3, rgb(PANEL));
+        }
+        ItemGlyph::Fan => gfx::poly(cx, cy, 3, r * 0.9, 0.0, color),
+        ItemGlyph::Coin => {
+            gfx::circle(cx, cy, r * 0.72, color);
+            gfx::ring(cx, cy, r * 0.42, r * 0.55, 0.0, 360.0, rgb(PANEL));
+        }
+        ItemGlyph::Star => {
+            gfx::poly(cx, cy, 4, r * 0.92, 0.0, color);
+            gfx::poly(cx, cy, 4, r * 0.45, 45.0, color);
+        }
+        ItemGlyph::Wrench => {
+            gfx::line(cx - r * 0.6, cy + r * 0.6, cx + r * 0.45, cy - r * 0.45, r * 0.38, color);
+            gfx::ring(cx + r * 0.5, cy - r * 0.5, r * 0.24, r * 0.54, 0.0, 300.0, color);
+        }
+        ItemGlyph::Scope => {
+            gfx::ring(cx, cy, r * 0.5, r * 0.86, 0.0, 360.0, color);
+            gfx::rect(cx - r * 0.9, cy - r * 0.1, r * 1.8, r * 0.2, color);
+        }
+    }
+}
+
+fn glyph_color(glyph: ItemGlyph) -> Color {
+    match glyph {
+        ItemGlyph::Bolt => rgb(GOLD),
+        ItemGlyph::Heart => rgb(0xFF7A9A),
+        ItemGlyph::Boot => rgb(0x9AD8FF),
+        ItemGlyph::Flask => rgb(0x8FF5D2),
+        ItemGlyph::Shield => rgb(STEAM),
+        ItemGlyph::Gear => rgb(0xFFB35C),
+        ItemGlyph::Magnet => rgb(FLAME),
+        ItemGlyph::Fan => rgb(0x9BE7FF),
+        ItemGlyph::Coin => rgb(GOLD),
+        ItemGlyph::Star => rgb(0xFFE08A),
+        ItemGlyph::Wrench => rgb(TEXT),
+        ItemGlyph::Scope => rgb(0x8FF5D2),
+    }
+}
+
 fn enemy_shape(enemy: &Enemy, time: f32) {
     if enemy.kind == forge_core::EnemyKind::Boss {
         boss_shape(enemy, time);
@@ -269,7 +362,7 @@ fn player_shape(run: &Run, time: f32) {
     let player = &run.player;
     let (x, y) = (player.x, player.y);
     let heat = player.heat.value / HEAT_MAX;
-    let core = if player.heat.is_jammed() {
+    let core = if player.heat.is_jammed() || player.heat.is_overheated() {
         rgb(RED)
     } else if player.heat.is_overdriven() {
         rgb(0xFFFFFF)
@@ -291,7 +384,7 @@ fn player_shape(run: &Run, time: f32) {
     if heat > 0.02 {
         gfx::ring(x, y, PLAYER_RADIUS + 4.0, PLAYER_RADIUS + 6.5, -90.0, -90.0 + 360.0 * heat, core);
     }
-    if player.heat.is_jammed() {
+    if player.heat.is_jammed() || player.heat.is_overheated() {
         gfx::ring(x, y, PLAYER_RADIUS + 8.0, PLAYER_RADIUS + 10.0, 0.0, 360.0, gfx::fade(rgb(RED), 0.6));
     }
 }
@@ -357,7 +450,7 @@ fn weapon_ring(run: &Run, time: f32) {
     }
     let (px, py) = (player.x, player.y);
     let count = weapons.len().max(1);
-    let jammed = player.heat.is_jammed();
+    let jammed = player.heat.is_jammed() || player.heat.is_overheated();
     let mut hovers = [Hover { id: WeaponId::Hammer, x: 0.0, y: 0.0, rot: 0.0, size: 0.0, glow: 0.0, dim: true }; 32];
     let mut placed = 0;
 
@@ -491,7 +584,11 @@ fn hud(game: &Game, fx: &Fx) {
     scrap(player.materials, 12.0, 34.0, 14.0);
 
     // Wave and clock, or the boss's health.
-    let title = format!("{} {}/{}", tr(lang, Key::HudWave), run.wave, LAST_WAVE);
+    let title = if run.wave > LAST_WAVE {
+        format!("{} {}  +{}", tr(lang, Key::HudWave), run.wave, run.danger)
+    } else {
+        format!("{} {}/{}", tr(lang, Key::HudWave), run.wave, LAST_WAVE)
+    };
     gfx::text_outlined(&title, W / 2.0, 8.0, 16.0, rgb(TEXT), rgb(INK), 2.0, Align::Center);
     if let Some(boss) = run.boss() {
         let fraction = (boss.hp / boss.max_hp).clamp(0.0, 1.0);
@@ -502,6 +599,26 @@ fn hud(game: &Game, fx: &Fx) {
         let seconds = run.time_left.max(0.0).ceil() as i32;
         let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
         gfx::text_outlined(&clock, W / 2.0, 28.0, 20.0, rgb(GOLD), rgb(INK), 2.0, Align::Center);
+    }
+    // What kind of night this is, and how hard the danger dial is turned.
+    match run.def.kind {
+        WaveKind::Swarm => {
+            gfx::text_outlined(tr(lang, Key::HudSwarm), W / 2.0, 54.0, 12.0, rgb(FLAME), rgb(INK), 1.5, Align::Center);
+        }
+        WaveKind::Treasure => {
+            gfx::text_outlined(tr(lang, Key::HudTreasure), W / 2.0, 54.0, 12.0, rgb(GOLD), rgb(INK), 1.5, Align::Center);
+        }
+        WaveKind::Standard => {
+            let elites = forge_core::waves::elite_count(run.wave);
+            if elites > 0 && run.boss().is_none() {
+                let label = format!("{} x{elites}", tr(lang, Key::HudElite));
+                gfx::text_outlined(&label, W / 2.0, 54.0, 12.0, rgb(GOLD), rgb(INK), 1.5, Align::Center);
+            }
+        }
+    }
+    if run.danger > 0 {
+        let label = format!("{} D{}", tr(lang, Key::DangerLabel), run.danger);
+        gfx::text_outlined(&label, 12.0, 54.0, 12.0, rgb(FLAME), rgb(INK), 1.5, Align::Left);
     }
 
     // Weapon slots.
@@ -527,6 +644,25 @@ fn hud(game: &Game, fx: &Fx) {
         }
     }
 
+    // The bolts and bits bolted on, as little chips under the weapon slots.
+    let items = &run.items;
+    if !items.is_empty() {
+        let (chip, gap) = (14.0, 2.0);
+        let total = items.len() as f32 * (chip + gap) - gap;
+        let x0 = (W - 12.0 - total).max(180.0);
+        for (index, item) in items.iter().enumerate() {
+            if x0 + (index as f32 + 1.0) * (chip + gap) > W - 8.0 {
+                break;
+            }
+            let x = x0 + index as f32 * (chip + gap);
+            let cy = 66.0;
+            gfx::rrect(x, cy - chip / 2.0, chip, chip, 3.0, rgb(PANEL));
+            gfx::rrect_lines(x, cy - chip / 2.0, chip, chip, 3.0, 1.0, rgb(LINE));
+            let glyph = item.def().glyph;
+            item_glyph(glyph, x + chip / 2.0, cy, 5.2, glyph_color(glyph));
+        }
+    }
+
     heat_gauge(lang, run, fx.time);
     if run.wave == 1 && run.elapsed < 14.0 {
         gfx::text_outlined(tr(lang, Key::HintMove), 12.0, 452.0, 13.0, rgb(DIM), rgb(INK), 1.5, Align::Left);
@@ -538,7 +674,8 @@ fn heat_gauge(lang: Lang, run: &Run, time: f32) {
     let (x, y, w, h) = (170.0, 448.0, 300.0, 16.0);
     let fraction = (heat.value / HEAT_MAX).clamp(0.0, 1.0);
     let jammed = heat.is_jammed();
-    let fill = if jammed {
+    let overheated = heat.is_overheated();
+    let fill = if jammed || overheated {
         rgb(RED)
     } else if heat.is_overdriven() {
         rgb(0xFFFFFF)
@@ -557,6 +694,8 @@ fn heat_gauge(lang: Lang, run: &Run, time: f32) {
 
     let (label, color, blink) = if jammed {
         (tr(lang, Key::HudJammed), rgb(RED), true)
+    } else if overheated {
+        (tr(lang, Key::HudOverheated), rgb(RED), true)
     } else if heat.is_overdriven() {
         (tr(lang, Key::HudOverdrive), rgb(GOLD), false)
     } else if heat.can_vent() {
@@ -610,8 +749,12 @@ fn heading(lang: Lang, key: Key, y: f32) {
     gfx::text_outlined(tr(lang, key), W / 2.0, y, 26.0, rgb(FLAME), rgb(INK), 2.5, Align::Center);
 }
 
+fn footer_key(lang: Lang, key: Key) {
+    gfx::text(tr(lang, key), W / 2.0, 456.0, 13.0, rgb(DIM), Align::Center);
+}
+
 fn footer(lang: Lang) {
-    gfx::text(tr(lang, Key::HintMenu), W / 2.0, 452.0, 13.0, rgb(DIM), Align::Center);
+    footer_key(lang, Key::HintMenu);
 }
 
 fn title(game: &Game, fx: &Fx) {
@@ -649,14 +792,39 @@ fn title(game: &Game, fx: &Fx) {
 fn character(game: &Game, fx: &Fx) {
     backdrop(fx.time, W, H);
     let lang = game.lang;
-    heading(lang, Key::PickCharacter, 24.0);
-    let (w, h) = (190.0, 180.0);
+    heading(lang, Key::PickCharacter, 12.0);
+    // Danger picker: D0 through D3, with the best wave reached at each level.
+    let label = format!("{}:", tr(lang, Key::DangerLabel));
+    gfx::text(&label, 176.0, 55.0, 15.0, rgb(GOLD), Align::Right);
+    for level in 0..=MAX_DANGER {
+        let x = 190.0 + level as f32 * 52.0;
+        let selected = level == game.danger;
+        gfx::rrect(x, 47.0, 46.0, 30.0, 6.0, if selected { rgb(HOT) } else { rgb(PANEL) });
+        gfx::rrect_lines(x, 47.0, 46.0, 30.0, 6.0, 2.0, if selected { rgb(GOLD) } else { rgb(LINE) });
+        gfx::text(
+            &format!("D{level}"),
+            x + 23.0,
+            53.0,
+            15.0,
+            if selected { rgb(INK) } else { rgb(TEXT) },
+            Align::Center,
+        );
+    }
+    let best = format!(
+        "{} D{}: {}",
+        tr(lang, Key::HudBest),
+        game.danger,
+        game.meta.best_at(game.danger)
+    );
+    gfx::text(&best, W - 24.0, 55.0, 14.0, rgb(DIM), Align::Right);
+
+    let (w, h) = (190.0, 178.0);
     for (index, id) in CHARACTERS.iter().enumerate() {
         let def = id.def();
         let col = index % 3;
         let row = index / 3;
         let x = 27.0 + col as f32 * 198.0;
-        let y = 78.0 + row as f32 * 186.0;
+        let y = 84.0 + row as f32 * 182.0;
         let selected = index == game.cursor.min(CHARACTERS.len().saturating_sub(1));
         let available = game.meta.character_available(*id);
         panel(x, y, w, h);
@@ -664,24 +832,27 @@ fn character(game: &Game, fx: &Fx) {
             gfx::rrect_lines(x, y, w, h, 10.0, 3.0, rgb(FLAME));
         }
         if available {
-            gfx::text(tr(lang, def.name), x + w / 2.0, y + 9.0, 21.0, rgb(TEXT), Align::Center);
-            gfx::text_wrapped(tr(lang, def.desc), x + 10.0, y + 38.0, w - 20.0, 12.0, 15.0, rgb(DIM), Align::Center);
+            gfx::text(tr(lang, def.name), x + w / 2.0, y + 4.0, 19.0, rgb(TEXT), Align::Center);
+            gfx::text_wrapped(tr(lang, def.desc), x + 8.0, y + 26.0, w - 16.0, 11.0, 13.5, rgb(DIM), Align::Center);
+            // The robot's own rule: its name and what it changes.
+            gfx::text(tr(lang, id.trait_name()), x + w / 2.0, y + 67.0, 12.0, rgb(GOLD), Align::Center);
+            gfx::text_wrapped(tr(lang, id.trait_desc()), x + 8.0, y + 82.0, w - 16.0, 10.0, 12.0, rgb(TEXT), Align::Center);
             let weapon = def.weapons[0];
-            gfx::rrect(x + w / 2.0 - 19.0, y + 102.0, 38.0, 38.0, 7.0, rgb(PANEL_HI));
-            weapon_icon(weapon, x + w / 2.0, y + 121.0, 1.15, rgb(TEXT));
-            gfx::text(tr(lang, weapon.def().name), x + w / 2.0, y + 144.0, 13.0, rgb(GOLD), Align::Center);
+            gfx::rrect(x + 12.0, y + 138.0, 32.0, 32.0, 6.0, rgb(PANEL_HI));
+            weapon_icon(weapon, x + 28.0, y + 154.0, 1.0, rgb(TEXT));
+            gfx::text(tr(lang, weapon.def().name), x + 50.0, y + 140.0, 11.0, rgb(GOLD), Align::Left);
             let stats = format!("HP {:.0}   x{:.2}", def.hp, def.cooling);
-            gfx::text(&stats, x + w / 2.0, y + 162.0, 12.0, rgb(DIM), Align::Center);
+            gfx::text(&stats, x + 50.0, y + 156.0, 10.0, rgb(DIM), Align::Left);
         } else {
-            gfx::text(tr(lang, def.name), x + w / 2.0, y + 9.0, 21.0, gfx::fade(rgb(TEXT), 0.45), Align::Center);
-            gfx::rrect(x + 26.0, y + 54.0, w - 52.0, h - 72.0, 8.0, gfx::fade(rgb(0x0E0B0A), 0.6));
-            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 78.0, 20.0, rgb(DIM), Align::Center);
+            gfx::text(tr(lang, def.name), x + w / 2.0, y + 4.0, 19.0, gfx::fade(rgb(TEXT), 0.45), Align::Center);
+            gfx::rrect(x + 26.0, y + 50.0, w - 52.0, h - 68.0, 8.0, gfx::fade(rgb(0x0E0B0A), 0.6));
+            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 72.0, 20.0, rgb(DIM), Align::Center);
             let unlock = def.unlock.map_or(0, |unlock| unlock.def().cost);
             let line = format!("{} {}", tr(lang, Key::HudCores), unlock);
-            gfx::text(&line, x + w / 2.0, y + 116.0, 15.0, rgb(GOLD), Align::Center);
+            gfx::text(&line, x + w / 2.0, y + 110.0, 15.0, rgb(GOLD), Align::Center);
         }
     }
-    footer(lang);
+    footer_key(lang, Key::HintCharacter);
 }
 
 fn rarity_color(rarity: Rarity) -> Color {
@@ -697,9 +868,15 @@ fn level_up(game: &Game, fx: &Fx) {
     let lang = game.lang;
     heading(lang, Key::LevelUpTitle, 40.0);
     gfx::text(tr(lang, Key::LevelUpHint), W / 2.0, 82.0, 15.0, rgb(DIM), Align::Center);
+    // Four cards normally, five for the Apprentice, so the row re-centres on
+    // however many choices the robot is offered.
+    let count = game.choices.len().max(1) as f32;
+    let gap = 12.0;
+    let w = ((W - 48.0 - gap * (count - 1.0)) / count).min(136.0);
+    let x0 = (W - (w * count + gap * (count - 1.0))) / 2.0;
     for (index, choice) in game.choices.iter().enumerate() {
-        let (w, h) = (136.0, 236.0);
-        let x = 24.0 + index as f32 * 148.0;
+        let h = 236.0;
+        let x = x0 + index as f32 * (w + gap);
         let y = 118.0;
         let selected = index == game.cursor.min(game.choices.len().saturating_sub(1));
         let color = rarity_color(choice.rarity);
@@ -729,7 +906,7 @@ fn shop(game: &Game, fx: &Fx) {
         return;
     };
     heading(lang, Key::ShopTitle, 12.0);
-    let max_hp = carry.build.max_hp(game.character.def().hp);
+    let max_hp = item_rules::max_hp(&carry.build, &carry.items, game.character.def().hp);
     let hp = format!("{} / {}", carry.hp.ceil() as i32, max_hp.round() as i32);
     gfx::rrect(24.0, 50.0, 124.0, 16.0, 5.0, rgb(0x0E0B0A));
     gfx::rrect(26.0, 52.0, 120.0 * (carry.hp / max_hp).clamp(0.0, 1.0), 12.0, 3.0, rgb(RED));
@@ -760,13 +937,20 @@ fn shop(game: &Game, fx: &Fx) {
             Align::Center,
         );
     }
-    weapon_slots(&carry.weapons, 384.0, 48.0);
+    let pick_slot = match game.pick {
+        Pick::Sell | Pick::Swap(_) => Some(game.pick_cursor),
+        Pick::None => None,
+    };
+    weapon_slots(&carry.weapons, 384.0, 48.0, pick_slot);
 
     let offers = shop.offers.len();
     for (index, offer) in shop.offers.iter().enumerate() {
         let (x, y, w, h) = (24.0, 96.0 + index as f32 * 50.0, 592.0, 44.0);
-        let selected = game.cursor == index;
+        let selected = game.cursor == index && game.pick == Pick::None;
         row(x, y, w, h, selected);
+        if offer.locked {
+            gfx::rrect_lines(x + 1.5, y + 1.5, w - 3.0, h - 3.0, 7.0, 2.0, rgb(GOLD));
+        }
         let (name, sub, color) = match offer.kind {
             OfferKind::Weapon(id, level) => {
                 let merges = shop.plan(index, &carry.weapons) == Ok(BuyOutcome::Merged);
@@ -786,12 +970,21 @@ fn shop(game: &Game, fx: &Fx) {
                 let sub = format!("{}  +{}", tr(lang, rarity.name()), rarity.levels());
                 (tr(lang, stat.def().name).to_string(), sub, rarity_color(rarity))
             }
+            OfferKind::Item(id) => {
+                let def = id.def();
+                (
+                    tr(lang, def.name).to_string(),
+                    tr(lang, def.desc).to_string(),
+                    rgb(GOLD),
+                )
+            }
         };
         let dimmed = offer.sold || offer.price > carry.materials;
         let ink = if dimmed { gfx::fade(color, 0.45) } else { color };
         match offer.kind {
             OfferKind::Weapon(id, _) => weapon_icon(id, x + 26.0, y + h / 2.0, 1.0, ink),
             OfferKind::Stat(..) => gfx::poly(x + 26.0, y + h / 2.0, 4, 8.0, 45.0, ink),
+            OfferKind::Item(id) => item_glyph(id.def().glyph, x + 26.0, y + h / 2.0, 11.0, ink),
         }
         gfx::text(&name, x + 52.0, y + 6.0, 17.0, ink, Align::Left);
         gfx::text(&sub, x + 52.0, y + 25.0, 12.0, if dimmed { gfx::fade(rgb(DIM), 0.6) } else { rgb(DIM) }, Align::Left);
@@ -802,6 +995,16 @@ fn shop(game: &Game, fx: &Fx) {
             let affordable = offer.price <= carry.materials;
             let pcolor = if affordable { rgb(GOLD) } else { rgb(RED) };
             gfx::text(&price, x + w - 16.0, y + 13.0, 17.0, pcolor, Align::Right);
+            if offer.locked {
+                gfx::text(
+                    tr(lang, Key::ShopLocked),
+                    x + w - 16.0,
+                    y + 28.0,
+                    10.0,
+                    if selected { rgb(INK) } else { rgb(GOLD) },
+                    Align::Right,
+                );
+            }
         }
     }
 
@@ -817,10 +1020,11 @@ fn shop(game: &Game, fx: &Fx) {
     for (offset, (label, cost, done)) in actions.iter().enumerate() {
         let index = offers + offset;
         let (x, y, w, h) = (24.0, 96.0 + index as f32 * 50.0, 592.0, 44.0);
-        if y + h > 440.0 {
+        if y + h > 448.0 {
             break;
         }
-        row(x, y, w, h, game.cursor == index);
+        let selected = game.cursor == index && game.pick == Pick::None;
+        row(x, y, w, h, selected);
         let ink = if *done { gfx::fade(rgb(TEXT), 0.45) } else { rgb(TEXT) };
         gfx::text(label, x + 52.0, y + 12.0, 17.0, ink, Align::Left);
         if *cost > 0 {
@@ -828,7 +1032,12 @@ fn shop(game: &Game, fx: &Fx) {
             gfx::text(&cost.to_string(), x + w - 16.0, y + 12.0, 17.0, if affordable { rgb(GOLD) } else { rgb(RED) }, Align::Right);
         }
     }
-    footer(lang);
+    let hint = match game.pick {
+        Pick::Sell => Key::HintPickSell,
+        Pick::Swap(_) => Key::HintPickSwap,
+        Pick::None => Key::HintShop,
+    };
+    footer_key(lang, hint);
 }
 
 fn row(x: f32, y: f32, w: f32, h: f32, selected: bool) {
@@ -838,13 +1047,17 @@ fn row(x: f32, y: f32, w: f32, h: f32, selected: bool) {
     }
 }
 
-fn weapon_slots(weapons: &[forge_core::WeaponInst], x0: f32, y: f32) {
+fn weapon_slots(weapons: &[forge_core::WeaponInst], x0: f32, y: f32, pick: Option<usize>) {
     let size = 34.0;
     let gap = 5.0;
     for slot in 0..MAX_WEAPONS {
         let x = x0 + slot as f32 * (size + gap);
         gfx::rrect(x, y, size, size, 6.0, rgb(PANEL));
         gfx::rrect_lines(x, y, size, size, 6.0, 1.5, rgb(LINE));
+        if pick == Some(slot) {
+            gfx::rrect(x, y, size, size, 6.0, gfx::fade(rgb(HOT), 0.4));
+            gfx::rrect_lines(x - 2.0, y - 2.0, size + 4.0, size + 4.0, 8.0, 2.5, rgb(FLAME));
+        }
         if let Some(weapon) = weapons.get(slot) {
             weapon_icon(weapon.id, x + size / 2.0, y + size / 2.0 - 2.0, 1.0, rgb(TEXT));
             for level in 0..MAX_WEAPON_LEVEL {
@@ -867,25 +1080,41 @@ fn results(game: &Game, fx: &Fx) {
     let Some(results) = game.results else {
         return;
     };
-    panel(170.0, 70.0, 300.0, 320.0);
+    panel(160.0, 60.0, 320.0, 356.0);
     let (title, color) = if results.won {
         (tr(lang, Key::ResultsVictory), rgb(GOLD))
     } else {
         (tr(lang, Key::ResultsDefeat), rgb(FLAME))
     };
-    gfx::text_outlined(title, W / 2.0, 92.0, 26.0, color, rgb(INK), 2.5, Align::Center);
+    gfx::text_outlined(title, W / 2.0, 80.0, 26.0, color, rgb(INK), 2.5, Align::Center);
     let lines = [
         (tr(lang, Key::ResultsWaves), results.waves.to_string()),
         (tr(lang, Key::ResultsKills), results.kills.to_string()),
         (tr(lang, Key::ResultsCores), format!("+{}", results.cores)),
         (tr(lang, Key::ResultsBest), results.best.to_string()),
+        (tr(lang, Key::DangerLabel), format!("D{}", results.danger)),
     ];
     for (index, (label, value)) in lines.iter().enumerate() {
-        let y = 156.0 + index as f32 * 40.0;
-        gfx::text(label, 206.0, y, 16.0, rgb(DIM), Align::Left);
-        gfx::text(value, 434.0, y, 20.0, rgb(TEXT), Align::Right);
+        let y = 136.0 + index as f32 * 36.0;
+        gfx::text(label, 196.0, y, 16.0, rgb(DIM), Align::Left);
+        gfx::text(value, 444.0, y, 20.0, rgb(TEXT), Align::Right);
     }
-    gfx::text(tr(lang, Key::ResultsContinue), W / 2.0, 346.0, 15.0, rgb(STEAM), Align::Center);
+    if results.choice {
+        // Past the twentieth wave: keep the night shift going or call it done.
+        let options = [tr(lang, Key::ResultsKeepGoing), tr(lang, Key::ResultsRetire)];
+        gfx::text(tr(lang, Key::ResultsEndless), W / 2.0, 318.0, 12.0, rgb(STEAM), Align::Center);
+        for (index, label) in options.iter().enumerate() {
+            let (w, h) = (150.0, 32.0);
+            let x = W / 2.0 - w - 8.0 + index as f32 * (w + 16.0);
+            let y = 344.0;
+            let selected = game.cursor == index;
+            gfx::rrect(x, y, w, h, 7.0, if selected { rgb(HOT) } else { rgb(PANEL_HI) });
+            gfx::rrect_lines(x, y, w, h, 7.0, if selected { 2.5 } else { 1.5 }, if selected { rgb(GOLD) } else { rgb(LINE) });
+            gfx::text(label, x + w / 2.0, y + 7.0, 15.0, if selected { rgb(INK) } else { rgb(TEXT) }, Align::Center);
+        }
+    } else {
+        gfx::text(tr(lang, Key::ResultsContinue), W / 2.0, 372.0, 15.0, rgb(STEAM), Align::Center);
+    }
 }
 
 fn unlocks(game: &Game, fx: &Fx) {
@@ -921,12 +1150,29 @@ fn unlocks(game: &Game, fx: &Fx) {
 fn pause_menu(game: &Game) {
     let lang = game.lang;
     gfx::rect(0.0, 0.0, W, H, gfx::fade(rgb(0x0E0B0A), 0.72));
-    panel(200.0, 150.0, 240.0, 170.0);
-    gfx::text(tr(lang, Key::Paused), W / 2.0, 168.0, 24.0, rgb(FLAME), Align::Center);
+    panel(90.0, 84.0, 460.0, 352.0);
+    gfx::text(tr(lang, Key::Paused), W / 2.0, 96.0, 24.0, rgb(FLAME), Align::Center);
     let rows = [tr(lang, Key::MenuResume), tr(lang, Key::MenuAbandon)];
     for (index, label) in rows.iter().enumerate() {
-        let y = 216.0 + index as f32 * 44.0;
-        row(220.0, y, 200.0, 36.0, game.cursor == index);
-        gfx::text(label, W / 2.0, y + 9.0, 17.0, rgb(TEXT), Align::Center);
+        let y = 138.0 + index as f32 * 42.0;
+        row(W / 2.0 - 100.0, y, 200.0, 34.0, game.cursor == index);
+        gfx::text(label, W / 2.0, y + 8.0, 17.0, rgb(TEXT), Align::Center);
+    }
+    // The robot's build: every item bolted on so far, in five tidy columns.
+    if let Some(run) = game.run.as_ref() {
+        let (x0, y0) = (106.0, 244.0);
+        let (cw, ch) = (88.0, 24.0);
+        for (index, item) in run.items.iter().enumerate() {
+            let col = index % 5;
+            let row_i = index / 5;
+            let x = x0 + col as f32 * cw;
+            let y = y0 + row_i as f32 * ch;
+            if y > 412.0 {
+                break;
+            }
+            let def = item.def();
+            item_glyph(def.glyph, x + 8.0, y + 10.0, 7.0, glyph_color(def.glyph));
+            gfx::text(tr(lang, def.name), x + 20.0, y + 3.0, 10.0, rgb(TEXT), Align::Left);
+        }
     }
 }

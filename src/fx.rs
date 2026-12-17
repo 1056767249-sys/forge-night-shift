@@ -2,8 +2,11 @@
 //! rings, beams, floating numbers and the shake of the camera.
 
 use crate::gfx::{self, rgb, Align};
+use forge_core::text::{tr, Lang};
 use forge_core::{EnemyKind, Event};
 use raylib_sys::Color;
+
+const GOLD: u32 = 0xFFD166;
 
 /// Sparks stop spawning at this many, so a crowd cannot sink the handheld.
 const MAX_PARTS: usize = 520;
@@ -218,6 +221,90 @@ impl Fx {
                 });
                 self.burst(x1, y1, 3, 150.0, 0.16, 2.2, rgb(0xBFE6FF), true);
             }
+            Event::ArcCrit { x0, y0, x1, y1 } => {
+                self.beams.push(Beam {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    width: 6.5,
+                    life: 0.14,
+                    max: 0.14,
+                    color: rgb(0xBFE6FF),
+                });
+                self.burst(x1, y1, 4, 170.0, 0.18, 2.4, rgb(0xBFE6FF), true);
+            }
+            Event::Healed { x, y, amount } => {
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: 8.0,
+                    r1: 38.0,
+                    life: 0.3,
+                    max: 0.3,
+                    thick: 4.0,
+                    color: rgb(0xFF7A9A),
+                });
+                self.notes.push(Note {
+                    x,
+                    y: y - 10.0,
+                    text: format!("+{}", amount.ceil() as i32),
+                    life: 0.7,
+                    max: 0.7,
+                    color: rgb(0xFF7A9A),
+                });
+            }
+            Event::ItemFound { x, y, item } => {
+                let label = tr(Lang::En, item.def().name).to_string();
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: 10.0,
+                    r1: 58.0,
+                    life: 0.42,
+                    max: 0.42,
+                    thick: 5.0,
+                    color: rgb(GOLD),
+                });
+                self.rings.push(Ring {
+                    x,
+                    y,
+                    r0: 4.0,
+                    r1: 32.0,
+                    life: 0.3,
+                    max: 0.3,
+                    thick: 3.0,
+                    color: rgb(0xFFFFFF),
+                });
+                self.burst(x, y, 14, 200.0, 0.45, 3.2, rgb(GOLD), true);
+                self.notes.push(Note {
+                    x: x + 8.0,
+                    y: y - 16.0,
+                    text: label,
+                    life: 1.1,
+                    max: 1.1,
+                    color: rgb(GOLD),
+                });
+                self.shake = self.shake.max(2.0);
+            }
+            Event::Sold(refund) => self.notes.push(Note {
+                x: px + 14.0,
+                y: py - 24.0,
+                text: format!("+{refund}"),
+                life: 0.9,
+                max: 0.9,
+                color: rgb(GOLD),
+            }),
+            Event::Replaced => self.rings.push(Ring {
+                x: px,
+                y: py,
+                r0: 8.0,
+                r1: 40.0,
+                life: 0.28,
+                max: 0.28,
+                thick: 4.0,
+                color: rgb(GOLD),
+            }),
             Event::Pulse { x, y, radius } => {
                 self.rings.push(Ring {
                     x,

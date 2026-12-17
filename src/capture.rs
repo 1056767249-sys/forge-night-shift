@@ -15,7 +15,7 @@ use forge_core::game::{Game, Intent, Phase};
 use forge_core::meta::Meta;
 use forge_core::sim::{Carry, Run, WaveInput};
 use forge_core::text::{tr, Key, Lang};
-use forge_core::{DT, WeaponId};
+use forge_core::{ItemId, DT, WeaponId};
 use raylib_sys as ffi;
 use std::ffi::CString;
 use std::path::Path;
@@ -77,6 +77,7 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 runs: 4,
                 wins: 0,
                 unlocked: [false; 5],
+                ..Meta::default()
             };
             (game, fx, 4)
         }
@@ -87,7 +88,11 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 runs: 4,
                 wins: 0,
                 unlocked: [true, false, false, true, false],
+                danger: 2,
+                best_by_danger: [9, 7, 6, 0],
+                ..Meta::default()
             };
+            game.danger = 2;
             step(&mut game, &mut fx, &Intent { confirm: true, ..Intent::default() });
             (game, fx, 4)
         }
@@ -98,6 +103,7 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 runs: 6,
                 wins: 0,
                 unlocked: [true, false, false, false, false],
+                ..Meta::default()
             };
             step(&mut game, &mut fx, &Intent { down: true, ..Intent::default() });
             step(&mut game, &mut fx, &Intent { confirm: true, ..Intent::default() });
@@ -127,7 +133,40 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
             });
             if let Some(index) = focus {
                 game.cursor = index;
+                // Lock the focused offer so the gold frame and tag are on show.
+                step(&mut game, &mut fx, &Intent { right: true, ..Intent::default() });
             }
+            (game, fx, 4)
+        }
+        "treasure" => {
+            // Wave ten is a treasure wave: crates and a heart lie on the floor
+            // from the first second, and the HUD names the wave type.
+            play(&mut game, &mut fx, |game| {
+                game.run
+                    .as_ref()
+                    .is_some_and(|run| run.wave == 10 && run.elapsed > 2.0)
+            }, 60.0);
+            (game, fx, 4)
+        }
+        "pause" => {
+            play(&mut game, &mut fx, |game| {
+                game.run
+                    .as_ref()
+                    .is_some_and(|run| run.wave >= 6 && run.elapsed > 6.0)
+            }, 60.0);
+            if let Some(run) = game.run.as_mut() {
+                run.items = vec![
+                    ItemId::Coil,
+                    ItemId::Apron,
+                    ItemId::Flask,
+                    ItemId::Magnet,
+                    ItemId::Gloves,
+                    ItemId::Ledger,
+                    ItemId::Coolant,
+                    ItemId::Medal,
+                ];
+            }
+            game.paused = true;
             (game, fx, 4)
         }
         "wave" | "cover" => {
@@ -160,6 +199,14 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
             }
             (game, fx, 3)
         }
+        "endless" => {
+            // The victory screen that asks whether to carry on past wave 20.
+            play(&mut game, &mut fx, |game| {
+                game.phase == Phase::Results
+                    && game.results.is_some_and(|results| results.choice)
+            }, 60.0);
+            (game, fx, 4)
+        }
         "boss" => {
             let mut build = Build::default();
             for stat in [Stat::Damage, Stat::AttackSpeed, Stat::Crit, Stat::Armor, Stat::Cooling] {
@@ -179,6 +226,8 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 .into_iter()
                 .map(|id| WeaponInst::new(id, 3))
                 .collect(),
+                items: Vec::new(),
+                danger: 0,
             };
             let mut run = Run::new(31_337, LAST_WAVE, Character::Apprentice, carry);
             for _ in 0..60 * 24 {
@@ -319,7 +368,14 @@ fn wave_input(run: &Run, vent_at: f32) -> WaveInput {
 fn bot(game: &Game, vent_at: f32) -> Intent {
     let mut intent = Intent::default();
     match game.phase {
-        Phase::Title | Phase::Character | Phase::LevelUp | Phase::Results => intent.confirm = true,
+        Phase::Title | Phase::Character | Phase::LevelUp => intent.confirm = true,
+        Phase::Results => {
+            if game.results.is_some_and(|results| results.choice) {
+                intent.back = true;
+            } else {
+                intent.confirm = true;
+            }
+        }
         Phase::Unlocks => intent.back = true,
         Phase::Wave => {
             if game.paused {
@@ -335,6 +391,10 @@ fn bot(game: &Game, vent_at: f32) -> Intent {
             let (Some(shop), Some(carry)) = (game.shop.as_ref(), game.carry.as_ref()) else {
                 return intent;
             };
+            if game.pick != forge_core::Pick::None {
+                intent.back = true;
+                return intent;
+            }
             let offers = shop.offers.len();
             let target = (0..offers)
                 .find(|index| shop.can_buy(*index, &carry.weapons, carry.materials).is_ok())

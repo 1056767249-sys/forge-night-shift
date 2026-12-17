@@ -2,12 +2,13 @@
 //! plays out between them. No drawing and no input devices in here.
 
 use crate::content::{
-    set_bonus, Build, Character, EnemyKind, SetBonus, WeaponId, WeaponInst, ARENA_H, ARENA_W,
-    BASE_SPEED, DT, MAX_ENEMIES, PLAYER_RADIUS,
+    danger_touch_mult, set_bonus, Build, Character, EnemyKind, SetBonus, WeaponId, WeaponInst,
+    ARENA_H, ARENA_W, BASE_SPEED, DT, MAX_ENEMIES, PLAYER_RADIUS,
 };
-use crate::heat::{Heat, BASE_COOLING};
+use crate::heat::{Heat, BASE_COOLING, OVERHEAT_SPEED};
+use crate::items::{self, item_totals, tag_bonus, ItemEffect, ItemId, ITEMS};
 use crate::rng::Rng;
-use crate::waves::{self, Scale, WaveDef};
+use crate::waves::{self, Scale, WaveDef, WaveKind};
 use std::f32::consts::{PI, TAU};
 
 const CELL: f32 = 80.0;
@@ -19,6 +20,17 @@ const PICKUP_SPEED: f32 = 340.0;
 const SAWS_SPIN: f32 = 3.2;
 const TOUCH_COOLDOWN: f32 = 0.6;
 const HURT_GRACE: f32 = 0.3;
+/// Chance a plain slag drops a healing weld-heart.
+const HEART_DROP_CHANCE: f32 = 0.02;
+/// How much of its health a weld-heart restores.
+const HEART_HEAL: f32 = 0.15;
+/// How far a Sparky's critical arc reaches for a second slag.
+const ARC_CRIT_RANGE: f32 = 240.0;
+/// What a crate gives when every item is already bolted on.
+const CRATE_OVERFLOW_SCRAP: i32 = 15;
+/// How many things a treasure wave scatters at its start.
+const TREASURE_CRATES: usize = 2;
+const TREASURE_HEARTS: usize = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RunState {
@@ -35,6 +47,7 @@ pub enum Event {
     Swing { x: f32, y: f32, angle: f32, half: f32, range: f32 },
     Blast { x: f32, y: f32, radius: f32 },
     Arc { x0: f32, y0: f32, x1: f32, y1: f32 },
+    ArcCrit { x0: f32, y0: f32, x1: f32, y1: f32 },
     Pulse { x: f32, y: f32, radius: f32 },
     Beam { x0: f32, y0: f32, x1: f32, y1: f32, width: f32 },
     Flame { x: f32, y: f32, angle: f32, half: f32, range: f32 },
@@ -48,6 +61,11 @@ pub enum Event {
     Overheat,
     JamCleared,
     Pickup(i32),
+    Healed { x: f32, y: f32, amount: f32 },
+    ItemFound { x: f32, y: f32, item: ItemId },
+    Sold(i32),
+    Replaced,
+    LockToggled,
     BossPhase(u8),
     WaveStart(u32),
     WaveCleared(u32),
@@ -75,6 +93,8 @@ pub struct Carry {
     pub materials: i32,
     pub build: Build,
     pub weapons: Vec<WeaponInst>,
+    pub items: Vec<ItemId>,
+    pub danger: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -157,6 +177,14 @@ pub struct EnemyBullet {
     pub life: f32,
 }
 
+/// What a pickup lying on the floor gives when the robot reaches it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PickupKind {
+    Scrap,
+    Heart,
+    Crate,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Pickup {
     pub x: f32,
@@ -164,6 +192,8 @@ pub struct Pickup {
     pub vx: f32,
     pub vy: f32,
     pub value: i32,
+    pub kind: PickupKind,
+    pub taken: bool,
 }
 
 struct Grid {
@@ -201,6 +231,8 @@ pub struct Run {
     pub wave: u32,
     pub character: Character,
     pub build: Build,
+    pub items: Vec<ItemId>,
+    pub danger: u8,
     pub def: WaveDef,
     pub scale: Scale,
     pub state: RunState,
@@ -217,6 +249,8 @@ pub struct Run {
     pub boss_id: Option<u32>,
     bonus: SetBonus,
     mix: Vec<(EnemyKind, f32)>,
+    budget: f32,
+    interval: f32,
     spent: f32,
     spawn_timer: f32,
     next_id: u32,
@@ -226,16 +260,32 @@ pub struct Run {
     scratch: Vec<usize>,
 }
 
+/// Item set-bonus boosts grow the part of a set bonus above its baseline.
+fn boosted_set_bonus(base: SetBonus, boost: f32) -> SetBonus {
+    let k = 1.0 + boost;
+    SetBonus {
+        attack_speed: 1.0 + (base.attack_speed - 1.0) * k,
+        damage: 1.0 + (base.damage - 1.0) * k,
+        heat_gain: (1.0 - (1.0 - base.heat_gain) * k).max(0.35),
+    }
+}
+
 impl Run {
     pub fn new(seed: u64, wave: u32, character: Character, carry: Carry) -> Run {
         let def = waves::wave_def(wave);
-        let scale = waves::scale(wave);
-        let max_hp = carry.build.max_hp(character.def().hp);
-        let bonus = set_bonus(&carry.weapons);
+        let danger = carry.danger.min(crate::content::MAX_DANGER);
+        let scale = waves::scale(wave, danger);
+        let effect = item_totals(&carry.items);
+        let max_hp = items::max_hp(&carry.build, &carry.items, character.def().hp);
+        let bonus = boosted_set_bonus(set_bonus(&carry.weapons), effect.set_bonus);
+        let budget = def.budget * waves::kind_budget_mult(def.kind) * waves::danger_budget(danger);
+        let interval = (def.interval * waves::kind_interval_mult(def.kind)).max(0.08);
         let mut run = Run {
             wave,
             character,
             build: carry.build,
+            items: carry.items,
+            danger,
             def,
             scale,
             state: RunState::Running,
@@ -262,6 +312,8 @@ impl Run {
             boss_id: None,
             bonus,
             mix: waves::mix(wave),
+            budget,
+            interval,
             spent: 0.0,
             spawn_timer: 1.0,
             next_id: 1,
@@ -274,32 +326,83 @@ impl Run {
         for _ in 0..waves::elite_count(wave) {
             run.spawn_elite();
         }
+        if def.kind == WaveKind::Treasure {
+            run.scatter_treasure();
+        }
         run
+    }
+
+    fn effect(&self) -> ItemEffect {
+        item_totals(&self.items)
     }
 
     /// A carried gear set changes what every weapon does.
     fn damage_mult(&self) -> f32 {
-        self.build.damage_mult() * self.character.def().damage_mult * self.bonus.damage
+        (self.build.damage_mult() * self.character.def().damage_mult * self.bonus.damage
+            + self.effect().damage)
+            .max(0.15)
     }
 
     fn attack_speed(&self) -> f32 {
-        self.build.attack_speed() * self.character.def().attack_speed * self.bonus.attack_speed
+        (self.build.attack_speed()
+            * self.character.def().attack_speed
+            * self.bonus.attack_speed
+            * (1.0 + self.effect().attack_speed))
+            .max(0.2)
     }
 
     fn heat_gain_mult(&self) -> f32 {
-        self.build.heat_gain_mult() * self.character.def().heat_mult * self.bonus.heat_gain
+        (self.build.heat_gain_mult()
+            * self.character.def().heat_mult
+            * self.bonus.heat_gain
+            * (1.0 + self.effect().heat_gain))
+            .max(0.1)
     }
 
     fn speed_mult(&self) -> f32 {
-        self.build.speed_mult() * self.character.def().speed_mult
+        (self.build.speed_mult() * self.character.def().speed_mult * (1.0 + self.effect().speed))
+            .max(0.35)
     }
 
     fn armor(&self) -> f32 {
-        self.build.armor() + self.character.def().armor
+        let base = self.build.armor() + self.character.def().armor + self.effect().armor;
+        if self.character == Character::Rigger {
+            base * 2.0
+        } else {
+            base
+        }
     }
 
     fn crit_chance(&self) -> f32 {
-        (self.build.crit_chance() + self.character.def().crit).min(0.85)
+        (self.build.crit_chance() + self.character.def().crit + self.effect().crit).min(0.9)
+    }
+
+    fn dodge_chance(&self) -> f32 {
+        (self.build.dodge_chance() + self.effect().dodge).min(0.6)
+    }
+
+    fn lifesteal_chance(&self) -> f32 {
+        (self.build.lifesteal_chance() + self.effect().lifesteal).min(0.5)
+    }
+
+    fn regen(&self) -> f32 {
+        self.build.regen() + self.effect().regen
+    }
+
+    fn pickup_range(&self) -> f32 {
+        self.build.pickup_range() * (1.0 + self.effect().pickup_range)
+    }
+
+    fn material_mult(&self) -> f32 {
+        self.build.material_mult() * (1.0 + self.effect().material)
+    }
+
+    fn luck_mult(&self) -> f32 {
+        self.build.luck_mult() * (1.0 + 0.04 * self.effect().luck as f32)
+    }
+
+    fn vent_mult(&self) -> f32 {
+        (self.build.vent_mult() * (1.0 + self.effect().vent)).max(0.2)
     }
 
     pub fn carry(&self) -> Carry {
@@ -308,6 +411,8 @@ impl Run {
             materials: self.player.materials,
             build: self.build,
             weapons: self.player.weapons.clone(),
+            items: self.items.clone(),
+            danger: self.danger,
         }
     }
 
@@ -325,7 +430,8 @@ impl Run {
             }
             let cooling = BASE_COOLING
                 * self.build.cooling_mult()
-                * self.character.def().cooling;
+                * self.character.def().cooling
+                * (1.0 + self.effect().cooling).max(0.25);
             if self.player.heat.tick(DT, cooling) {
                 self.events.push(Event::JamCleared);
             }
@@ -333,7 +439,7 @@ impl Run {
             self.orbit += DT * SAWS_SPIN;
 
             self.move_player(input);
-            let regen = self.build.regen() * DT;
+            let regen = self.regen() * DT;
             self.player.hp = (self.player.hp + regen).min(self.player.max_hp);
 
             self.spawn();
@@ -379,12 +485,12 @@ impl Run {
         }
         self.spawn_timer -= DT;
         if self.spawn_timer > 0.0
-            || self.spent >= self.def.budget
+            || self.spent >= self.budget
             || self.enemies.len() >= MAX_ENEMIES
         {
             return;
         }
-        self.spawn_timer += self.def.interval;
+        self.spawn_timer += self.interval;
         let kind = waves::pick_kind(&mut self.rng, &self.mix);
         let (x, y) = waves::spawn_point(&mut self.rng, self.player.x, self.player.y);
         self.spawn_enemy_at(kind, x, y);
@@ -405,9 +511,18 @@ impl Run {
         let def = kind.def();
         let elite = elite && kind != EnemyKind::Boss;
         let hp = if kind == EnemyKind::Boss {
-            def.hp
+            def.hp * waves::endless_boss_hp(self.wave)
         } else {
             def.hp * self.scale.hp * if elite { 6.0 } else { 1.0 }
+        };
+        let touch = if kind == EnemyKind::Boss {
+            def.touch * if self.wave > crate::content::LAST_WAVE {
+                self.scale.touch / waves::scale(crate::content::LAST_WAVE, 0).touch
+            } else {
+                danger_touch_mult(self.danger)
+            }
+        } else {
+            def.touch * self.scale.touch * if elite { 1.5 } else { 1.0 }
         };
         let id = self.next_id;
         self.next_id += 1;
@@ -420,7 +535,7 @@ impl Run {
             max_hp: hp,
             radius: if elite { def.radius * 1.45 } else { def.radius },
             speed: def.speed * if elite { 0.9 } else { 1.0 },
-            touch: def.touch * self.scale.touch * if elite { 1.5 } else { 1.0 },
+            touch,
             armor: def.armor,
             touch_cd: 0.0,
             saw_cd: 0.0,
@@ -623,8 +738,11 @@ impl Run {
         if !self.player.heat.can_vent() {
             return;
         }
-        let power = self.build.vent_mult();
+        let power = self.vent_mult();
         let released = self.player.heat.vent(power);
+        if self.character == Character::Welder {
+            self.player.heat.overdrive *= 2.0;
+        }
         let radius = (90.0 + 1.6 * released) * power.sqrt();
         let damage = (15.0 + 0.9 * released) * power;
         let (px, py) = (self.player.x, self.player.y);
@@ -656,7 +774,13 @@ impl Run {
     }
 
     fn fire_weapons(&mut self) {
-        let rate = self.attack_speed() * self.player.heat.overdrive_speed();
+        let overheat_speed = if self.player.heat.is_overheated() {
+            OVERHEAT_SPEED
+        } else {
+            1.0
+        };
+        let rate =
+            self.attack_speed() * self.player.heat.overdrive_speed() * overheat_speed;
         let jammed = self.player.heat.is_jammed();
         for index in 0..self.player.weapons.len() {
             let (id, level) = {
@@ -683,7 +807,12 @@ impl Run {
     fn fire(&mut self, id: WeaponId, level: u8) -> bool {
         let def = id.def();
         let (px, py) = (self.player.x, self.player.y);
-        let damage = id.damage_at(level) * self.damage_mult() * self.player.heat.overdrive_damage();
+        let effect = self.effect();
+        let tag = (1.0 + tag_bonus(&effect, def.tag)).max(0.1);
+        let damage = id.damage_at(level)
+            * self.damage_mult()
+            * tag
+            * self.player.heat.overdrive_damage();
         let crit_chance = self.crit_chance();
 
         match id {
@@ -1214,6 +1343,7 @@ impl Run {
         let def = weapon.id.def();
         let damage = weapon.id.damage_at(weapon.level)
             * self.damage_mult()
+            * (1.0 + tag_bonus(&self.effect(), def.tag)).max(0.1)
             * self.player.heat.overdrive_damage();
         let count = weapon.id.count_at(weapon.level);
         let reach = weapon.id.reach_at(weapon.level);
@@ -1279,9 +1409,31 @@ impl Run {
 
     fn add_heat(&mut self, amount: f32) {
         let gain = amount * self.heat_gain_mult();
-        if self.player.heat.add(gain) {
+        let filled = if self.character == Character::Stoker {
+            self.player.heat.add_banked(gain)
+        } else {
+            self.player.heat.add(gain)
+        };
+        if filled {
             self.events.push(Event::Overheat);
         }
+    }
+
+    fn nearest_target_other(&self, x: f32, y: f32, range: f32, skip: usize) -> Option<usize> {
+        let mut best: Option<(f32, usize)> = None;
+        for (index, enemy) in self.enemies.iter().enumerate() {
+            if index == skip || enemy.dead {
+                continue;
+            }
+            let d2 = (enemy.x - x).powi(2) + (enemy.y - y).powi(2);
+            if d2 > range * range {
+                continue;
+            }
+            if best.map_or(true, |(best_d2, _)| d2 < best_d2) {
+                best = Some((d2, index));
+            }
+        }
+        best.map(|(_, index)| index)
     }
 
     fn hit_enemy(&mut self, index: usize, raw: f32, crit: bool, kx: f32, ky: f32) {
@@ -1304,8 +1456,23 @@ impl Run {
             crit,
             killed,
         });
-        if self.player.hp < self.player.max_hp
-            && self.rng.chance(self.build.lifesteal_chance())
+        if crit && self.character == Character::Sparky {
+            if let Some(other) = self.nearest_target_other(x, y, ARC_CRIT_RANGE, index) {
+                let (ox, oy) = (self.enemies[other].x, self.enemies[other].y);
+                self.events.push(Event::ArcCrit {
+                    x0: x,
+                    y0: y,
+                    x1: ox,
+                    y1: oy,
+                });
+                let dx = ox - x;
+                let dy = oy - y;
+                let distance = dx.hypot(dy).max(1.0);
+                self.hit_enemy(other, raw * 0.5, false, dx / distance * 10.0, dy / distance * 10.0);
+            }
+        }
+        if self.player.hp <= self.player.max_hp
+            && self.rng.chance(self.lifesteal_chance())
         {
             self.player.hp = (self.player.hp + 1.0).min(self.player.max_hp);
             self.events.push(Event::Leech {
@@ -1316,6 +1483,23 @@ impl Run {
         if killed {
             self.kill_enemy(index);
         }
+    }
+
+    fn push_pickup(&mut self, x: f32, y: f32, value: i32, kind: PickupKind) {
+        let angle = self.rng.unit() * TAU;
+        let speed = match kind {
+            PickupKind::Scrap => 90.0,
+            PickupKind::Heart | PickupKind::Crate => 36.0,
+        };
+        self.pickups.push(Pickup {
+            x,
+            y,
+            vx: angle.cos() * speed,
+            vy: angle.sin() * speed,
+            value,
+            kind,
+            taken: false,
+        });
     }
 
     fn kill_enemy(&mut self, index: usize) {
@@ -1329,18 +1513,11 @@ impl Run {
         let drops = kind.def().drop as f32 * if elite { 6.0 } else { 1.0 };
         let value = (drops
             * self.scale.drop
-            * self.build.material_mult()
-            * self.build.luck_mult())
+            * self.material_mult()
+            * self.luck_mult())
         .round();
         if value >= 1.0 {
-            let angle = self.rng.unit() * TAU;
-            self.pickups.push(Pickup {
-                x,
-                y,
-                vx: angle.cos() * 90.0,
-                vy: angle.sin() * 90.0,
-                value: value as i32,
-            });
+            self.push_pickup(x, y, value as i32, PickupKind::Scrap);
         }
         match kind {
             EnemyKind::Splitter => {
@@ -1350,11 +1527,87 @@ impl Run {
                 }
             }
             EnemyKind::Boss => {
+                self.push_pickup(x - 16.0, y, 0, PickupKind::Crate);
+                self.push_pickup(x + 16.0, y, 0, PickupKind::Crate);
                 self.state = RunState::Victory;
                 self.events.push(Event::Victory);
             }
+            _ if elite => self.push_pickup(x, y, 0, PickupKind::Crate),
+            _ if self.rng.chance(HEART_DROP_CHANCE) => {
+                self.push_pickup(x, y, 0, PickupKind::Heart)
+            }
             _ => {}
         }
+    }
+
+    /// Treasure waves start with a couple of crates and a weld-heart on the floor.
+    fn scatter_treasure(&mut self) {
+        for n in 0..TREASURE_CRATES + TREASURE_HEARTS {
+            let kind = if n < TREASURE_CRATES {
+                PickupKind::Crate
+            } else {
+                PickupKind::Heart
+            };
+            let mut point = (ARENA_W / 2.0 + 220.0, ARENA_H / 2.0);
+            for _ in 0..16 {
+                let x = self.rng.range(140.0, ARENA_W - 140.0);
+                let y = self.rng.range(140.0, ARENA_H - 140.0);
+                if (x - self.player.x).hypot(y - self.player.y) > 200.0 {
+                    point = (x, y);
+                    break;
+                }
+            }
+            self.push_pickup(point.0, point.1, 0, kind);
+        }
+    }
+
+    fn heal_player(&mut self, x: f32, y: f32, fraction: f32) {
+        let before = self.player.hp;
+        let amount = (self.player.max_hp * fraction).max(1.0);
+        self.player.hp = (self.player.hp + amount).min(self.player.max_hp);
+        let healed = self.player.hp - before;
+        if healed > 0.0 {
+            self.events.push(Event::Healed {
+                x,
+                y,
+                amount: healed,
+            });
+        }
+    }
+
+    /// Bolts a new item on: health items change the ceiling and take the
+    /// robot's current health along for the ride.
+    fn acquire_item(&mut self, item: ItemId) {
+        let old_max = self.player.max_hp;
+        self.items.push(item);
+        let new_max = items::max_hp(&self.build, &self.items, self.character.def().hp);
+        let delta = new_max - old_max;
+        if delta > 0.0 {
+            self.player.hp += delta;
+        }
+        self.player.max_hp = new_max;
+        self.player.hp = self.player.hp.clamp(1.0, new_max);
+    }
+
+    fn open_crate(&mut self, x: f32, y: f32) {
+        let fresh: Vec<ItemId> = ITEMS
+            .iter()
+            .copied()
+            .filter(|id| !self.items.contains(id))
+            .collect();
+        if fresh.is_empty() {
+            self.player.materials += CRATE_OVERFLOW_SCRAP;
+            self.events.push(Event::Pickup(CRATE_OVERFLOW_SCRAP));
+            return;
+        }
+        let pick = self.rng.below(fresh.len() as u32) as usize;
+        let item = fresh[pick.min(fresh.len() - 1)];
+        self.acquire_item(item);
+        self.events.push(Event::ItemFound {
+            x,
+            y,
+            item,
+        });
     }
 
     fn update_bullets(&mut self) {
@@ -1445,7 +1698,7 @@ impl Run {
         if self.player.hurt_cd > 0.0 || self.state != RunState::Running {
             return;
         }
-        if self.rng.chance(self.build.dodge_chance()) {
+        if self.rng.chance(self.dodge_chance()) {
             self.events.push(Event::Dodged {
                 x: self.player.x,
                 y: self.player.y,
@@ -1489,27 +1742,48 @@ impl Run {
 
     fn update_pickups(&mut self) {
         let (px, py) = (self.player.x, self.player.y);
-        let range = self.build.pickup_range();
-        let mut gathered = 0;
+        let range = self.pickup_range();
         for pickup in &mut self.pickups {
+            if pickup.taken {
+                continue;
+            }
             let dx = px - pickup.x;
             let dy = py - pickup.y;
             let distance = dx.hypot(dy).max(0.01);
             if distance < range {
-                pickup.vx = dx / distance * PICKUP_SPEED;
-                pickup.vy = dy / distance * PICKUP_SPEED;
+                let speed = if pickup.kind == PickupKind::Scrap {
+                    PICKUP_SPEED
+                } else {
+                    PICKUP_SPEED * 0.8
+                };
+                pickup.vx = dx / distance * speed;
+                pickup.vy = dy / distance * speed;
             } else {
                 pickup.vx *= 0.9;
                 pickup.vy *= 0.9;
             }
             pickup.x = (pickup.x + pickup.vx * DT).clamp(8.0, ARENA_W - 8.0);
             pickup.y = (pickup.y + pickup.vy * DT).clamp(8.0, ARENA_H - 8.0);
-            if distance < 18.0 {
-                gathered += pickup.value;
-                pickup.value = 0;
+        }
+        let mut gathered = 0;
+        for index in 0..self.pickups.len() {
+            if self.pickups[index].taken {
+                continue;
+            }
+            let (x, y) = (self.pickups[index].x, self.pickups[index].y);
+            if (px - x).hypot(py - y) >= 18.0 {
+                continue;
+            }
+            let kind = self.pickups[index].kind;
+            let value = self.pickups[index].value;
+            self.pickups[index].taken = true;
+            match kind {
+                PickupKind::Scrap => gathered += value,
+                PickupKind::Heart => self.heal_player(x, y, HEART_HEAL),
+                PickupKind::Crate => self.open_crate(x, y),
             }
         }
-        self.pickups.retain(|pickup| pickup.value > 0);
+        self.pickups.retain(|pickup| !pickup.taken);
         if gathered > 0 {
             self.player.materials += gathered;
             self.events.push(Event::Pickup(gathered));
@@ -1536,11 +1810,281 @@ impl Run {
     }
 
     fn collect_pickups(&mut self) {
-        let gathered: i32 = self.pickups.iter().map(|pickup| pickup.value).sum();
-        self.pickups.clear();
+        let pickups = std::mem::take(&mut self.pickups);
+        let mut gathered = 0;
+        let (px, py) = (self.player.x, self.player.y);
+        for pickup in pickups {
+            if pickup.taken {
+                continue;
+            }
+            match pickup.kind {
+                PickupKind::Scrap => gathered += pickup.value,
+                PickupKind::Heart => self.heal_player(px, py, HEART_HEAL),
+                PickupKind::Crate => self.open_crate(pickup.x, pickup.y),
+            }
+        }
         if gathered > 0 {
             self.player.materials += gathered;
             self.events.push(Event::Pickup(gathered));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::content::Stat;
+    use crate::heat::OVERHEAT_TIME;
+
+    fn carry_with(character: Character, weapons: Vec<WeaponId>) -> Carry {
+        let build = Build::default();
+        Carry {
+            hp: items::max_hp(&build, &[], character.def().hp),
+            materials: 0,
+            build,
+            weapons: weapons.into_iter().map(|id| WeaponInst::new(id, 1)).collect(),
+            items: Vec::new(),
+            danger: 0,
+        }
+    }
+
+    #[test]
+    fn items_set_the_health_ceiling_and_crates_hand_out_missing_ones() {
+        let mut carry = carry_with(Character::Apprentice, vec![WeaponId::Rivet]);
+        carry.items = vec![ItemId::Apron];
+        // The apron lifts the ceiling by 30%; carried hp is not silently healed.
+        carry.hp = items::max_hp(&carry.build, &carry.items, Character::Apprentice.def().hp);
+        let mut run = Run::new(5, 1, Character::Apprentice, carry);
+        assert!((run.player.max_hp - 52.0).abs() < 0.01);
+        assert!((run.player.hp - 52.0).abs() < 0.01);
+
+        // Own everything but the gloves: the crate has only one thing to give.
+        let almost_all: Vec<ItemId> = ITEMS
+            .iter()
+            .copied()
+            .filter(|id| *id != ItemId::Gloves)
+            .collect();
+        let mut carry = carry_with(Character::Apprentice, vec![WeaponId::Rivet]);
+        carry.items = almost_all;
+        let mut run = Run::new(5, 1, Character::Apprentice, carry);
+        run.enemies.clear();
+        let (px, py) = (run.player.x, run.player.y);
+        run.pickups.push(Pickup {
+            x: px,
+            y: py,
+            vx: 0.0,
+            vy: 0.0,
+            value: 0,
+            kind: PickupKind::Crate,
+            taken: false,
+        });
+        let events = run.step(WaveInput::default());
+        assert!(run.items.contains(&ItemId::Gloves));
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, Event::ItemFound { item: ItemId::Gloves, .. })));
+        assert_eq!(run.items.len(), ITEMS.len());
+    }
+
+    #[test]
+    fn a_heart_heals_a_slice_of_the_ceiling() {
+        let mut run = Run::new(6, 1, Character::Apprentice, carry_with(Character::Apprentice, vec![WeaponId::Rivet]));
+        run.enemies.clear();
+        run.player.hp = 5.0;
+        let max_hp = run.player.max_hp;
+        let (px, py) = (run.player.x, run.player.y);
+        run.pickups.push(Pickup {
+            x: px,
+            y: py,
+            vx: 0.0,
+            vy: 0.0,
+            value: 0,
+            kind: PickupKind::Heart,
+            taken: false,
+        });
+        let events = run.step(WaveInput::default());
+        let expected = (5.0 + max_hp * 0.15).min(max_hp);
+        assert!((run.player.hp - expected).abs() < 0.01, "hp {}", run.player.hp);
+        assert!(events.iter().any(|event| matches!(event, Event::Healed { .. })));
+        assert!(run.pickups.is_empty());
+    }
+
+    #[test]
+    fn a_treasure_wave_starts_with_crates_and_hearts_on_the_floor() {
+        let run = Run::new(8, 10, Character::Apprentice, carry_with(Character::Apprentice, vec![WeaponId::Rivet]));
+        assert_eq!(run.def.kind, WaveKind::Treasure);
+        assert_eq!(run.def.budget, waves::wave_def(10).budget);
+        let crates = run.pickups.iter().filter(|p| p.kind == PickupKind::Crate).count();
+        let hearts = run.pickups.iter().filter(|p| p.kind == PickupKind::Heart).count();
+        assert_eq!((crates, hearts), (2, 1));
+        // And a swarm wave is not a treasure wave.
+        let swarm = Run::new(8, 5, Character::Apprentice, carry_with(Character::Apprentice, vec![WeaponId::Rivet]));
+        assert_eq!(swarm.def.kind, WaveKind::Swarm);
+        assert!(swarm.pickups.is_empty());
+    }
+
+    #[test]
+    fn elites_drop_a_crate_and_plain_slag_sometimes_drops_a_heart() {
+        let mut run = Run::new(9, 4, Character::Apprentice, carry_with(Character::Apprentice, vec![WeaponId::Rivet]));
+        run.enemies.clear();
+        run.pickups.clear();
+        let elite = run.spawn_enemy_at(EnemyKind::Brute, 300.0, 300.0);
+        run.enemies[0].elite = true;
+        let index = run.enemies.iter().position(|enemy| enemy.id == elite).unwrap();
+        run.kill_enemy(index);
+        assert!(run.pickups.iter().any(|p| p.kind == PickupKind::Crate));
+
+        // Feed plain kills until at least one heart falls (2% each).
+        run.pickups.clear();
+        let mut hearts = 0;
+        for _ in 0..600 {
+            let id = run.spawn_enemy_at(EnemyKind::Slag, 100.0, 100.0);
+            let index = run.enemies.iter().position(|enemy| enemy.id == id).unwrap();
+            run.kill_enemy(index);
+            hearts += run.pickups.iter().filter(|p| p.kind == PickupKind::Heart).count();
+            run.pickups.retain(|p| p.kind != PickupKind::Heart);
+        }
+        assert!(hearts > 0, "plain slag should drop a heart now and then");
+    }
+
+    #[test]
+    fn danger_and_endless_raise_the_slag_and_the_boss() {
+        let mut carry = carry_with(Character::Apprentice, vec![WeaponId::Rivet]);
+        carry.danger = 3;
+        let hard = Run::new(3, 5, Character::Apprentice, carry);
+        assert_eq!(hard.danger, 3);
+        assert!((hard.scale.hp / waves::scale(5, 0).hp - 1.75).abs() < 1e-4);
+
+        // An endless boss comes back tougher than the first furnace heart.
+        let mut carry = carry_with(Character::Apprentice, vec![WeaponId::Rivet]);
+        carry.hp = 1000.0;
+        let mut run = Run::new(3, 30, Character::Apprentice, carry);
+        assert!(run.def.boss);
+        run.step(WaveInput::default());
+        let boss = run.boss().expect("the endless boss walks in");
+        let expected = EnemyKind::Boss.def().hp * waves::endless_boss_hp(30);
+        assert!((boss.max_hp - expected).abs() < 0.5, "{} vs {expected}", boss.max_hp);
+        assert!(boss.max_hp > EnemyKind::Boss.def().hp * 2.0);
+    }
+
+    #[test]
+    fn item_damage_bonus_follows_the_weapon_tag() {
+        let mut melee = carry_with(Character::Apprentice, vec![WeaponId::Hammer]);
+        melee.items = vec![ItemId::Gloves];
+        let mut with = Run::new(1, 1, Character::Apprentice, melee);
+        with.enemies.clear();
+        with.spawn_enemy_at(EnemyKind::Brute, with.player.x + 40.0, with.player.y);
+        let id = run_hit_once(&mut with, WeaponId::Hammer);
+        assert!(id > 30.0, "gloves boost a melee hit: {id}");
+
+        let mut without = Run::new(1, 1, Character::Apprentice, carry_with(Character::Apprentice, vec![WeaponId::Hammer]));
+        without.enemies.clear();
+        without.spawn_enemy_at(EnemyKind::Brute, without.player.x + 40.0, without.player.y);
+        let base = run_hit_once(&mut without, WeaponId::Hammer);
+        assert!((id / base - 1.35).abs() < 0.03, "{id} vs {base}");
+    }
+
+    /// Fires a weapon once and reports how much damage the one brute took.
+    fn run_hit_once(run: &mut Run, id: WeaponId) -> f32 {
+        run.player.weapons = vec![WeaponInst::new(id, 1)];
+        let before = run.enemies[0].hp;
+        run.fire_weapons();
+        run.update_saws();
+        before - run.enemies[0].hp
+    }
+
+    #[test]
+    fn rigger_doubles_every_point_of_armor() {
+        let mut build = Build::default();
+        build.add(Stat::Armor, 3);
+        let mut dna = carry_with(Character::Rigger, vec![WeaponId::Wrench]);
+        dna.build = build;
+        dna.items = vec![ItemId::Iron];
+        let rigger = Run::new(1, 1, Character::Rigger, dna);
+        assert_eq!(rigger.armor(), (3.0 + 2.0 + 3.0) * 2.0);
+
+        let mut plain = carry_with(Character::Apprentice, vec![WeaponId::Wrench]);
+        plain.build = build;
+        plain.items = vec![ItemId::Iron];
+        let apprentice = Run::new(1, 1, Character::Apprentice, plain);
+        assert_eq!(apprentice.armor(), 3.0 + 3.0);
+    }
+
+    #[test]
+    fn sparky_crits_arc_to_a_second_slag_at_half_damage() {
+        let mut carry = carry_with(Character::Sparky, vec![WeaponId::ArcWelder]);
+        carry.weapons.push(WeaponInst::new(WeaponId::ArcWelder, 1));
+        // Remove the starting weapon list duplication: one welder is enough.
+        carry.weapons.truncate(1);
+        let mut run = Run::new(1, 1, Character::Sparky, carry);
+        run.enemies.clear();
+        run.spawn_enemy_at(EnemyKind::Brute, 400.0, 400.0);
+        run.spawn_enemy_at(EnemyKind::Brute, 460.0, 400.0);
+        let hp_b = run.enemies[1].hp;
+        run.hit_enemy(0, 10.0, true, 0.0, 0.0);
+        assert!((run.enemies[1].hp - (hp_b - 5.0)).abs() < 0.01, "arc hit {}", hp_b - run.enemies[1].hp);
+        assert!(run.events.iter().any(|event| matches!(event, Event::ArcCrit { .. })));
+
+        // The Apprentice gets no such arc.
+        let mut carry = carry_with(Character::Apprentice, vec![WeaponId::Rivet]);
+        carry.weapons.truncate(1);
+        let mut run = Run::new(1, 1, Character::Apprentice, carry);
+        run.enemies.clear();
+        run.spawn_enemy_at(EnemyKind::Brute, 400.0, 400.0);
+        run.spawn_enemy_at(EnemyKind::Brute, 460.0, 400.0);
+        let hp_b = run.enemies[1].hp;
+        run.hit_enemy(0, 10.0, true, 0.0, 0.0);
+        assert_eq!(run.enemies[1].hp, hp_b);
+    }
+
+    #[test]
+    fn welder_doubles_the_overdrive_after_a_vent() {
+        let mut welder = carry_with(Character::Welder, vec![WeaponId::Torch]);
+        welder.weapons = Vec::new();
+        let mut welder = Run::new(1, 1, Character::Welder, welder);
+        let mut apprentice = carry_with(Character::Apprentice, vec![WeaponId::Torch]);
+        apprentice.weapons = Vec::new();
+        let mut apprentice = Run::new(1, 1, Character::Apprentice, apprentice);
+        for run in [&mut welder, &mut apprentice] {
+            run.player.heat.value = 50.0;
+            run.vent();
+        }
+        assert!(apprentice.player.heat.is_overdriven());
+        assert!(
+            (welder.player.heat.overdrive / apprentice.player.heat.overdrive - 2.0).abs() < 1e-4,
+            "{} vs {}",
+            welder.player.heat.overdrive,
+            apprentice.player.heat.overdrive
+        );
+    }
+
+    #[test]
+    fn stoker_banks_overheat_and_keeps_firing() {
+        let mut carry = carry_with(Character::Stoker, vec![WeaponId::Rivet]);
+        carry.weapons.truncate(1);
+        let mut run = Run::new(1, 1, Character::Stoker, carry);
+        run.enemies.clear();
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Brute, px + 200.0, py);
+        run.add_heat(1000.0);
+        assert!(run.player.heat.is_overheated());
+        assert!(!run.player.heat.is_jammed(), "the guns never jam");
+        assert!(!run.player.heat.can_vent(), "no venting while overheated");
+        // Still fires while overheated.
+        run.fire_weapons();
+        run.update_bullets();
+        let shots = run
+            .bullets
+            .iter()
+            .filter(|bullet| bullet.weapon == WeaponId::Rivet)
+            .count();
+        assert!(shots > 0, "a banked furnace keeps firing");
+        // And drains back to normal on its own.
+        for _ in 0..(OVERHEAT_TIME / DT) as usize + 4 {
+            run.enemies.clear();
+            run.step(WaveInput::default());
+        }
+        assert!(!run.player.heat.is_overheated());
+        assert!(run.player.heat.value < 1.0);
     }
 }

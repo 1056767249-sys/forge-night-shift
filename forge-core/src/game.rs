@@ -3,15 +3,17 @@
 //! and hands back what the player pressed.
 
 use crate::content::{
-    Build, Character, Rarity, Stat, UnlockId, WeaponInst, CHARACTERS, LEVEL_CHOICES, LAST_WAVE,
+    Build, Character, Rarity, Stat, UnlockId, WeaponInst, CHARACTERS, LAST_WAVE, MAX_DANGER,
     SPARE_PARTS_SCRAP, STATS, UNLOCKS,
 };
+use crate::items;
 use crate::meta::Meta;
 use crate::rng::Rng;
 use crate::save::{self, RunSave, SaveData};
-use crate::shop::{self, BuyError, BuyOutcome, ShopState};
+use crate::shop::{self, BuyError, BuyOutcome, Offer, ShopState};
 use crate::sim::{Carry, Event, Run, RunState, WaveInput};
 use crate::text::Lang;
+use crate::waves::MAX_WAVE;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Intent {
@@ -50,6 +52,16 @@ pub struct StatChoice {
     pub rarity: Rarity,
 }
 
+/// What the player is choosing in the supply room besides shelf rows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pick {
+    None,
+    /// Recycle a carried weapon for half its price.
+    Sell,
+    /// Swap a carried weapon for the shelf offer at this index.
+    Swap(usize),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Results {
     pub won: bool,
@@ -57,6 +69,9 @@ pub struct Results {
     pub kills: u32,
     pub cores: i32,
     pub best: u32,
+    pub danger: u8,
+    /// True on the prompt after beating wave 20: endless or retire.
+    pub choice: bool,
 }
 
 pub struct Game {
@@ -76,6 +91,14 @@ pub struct Game {
     pub character: Character,
     pub next_wave: u32,
     pub kills: u32,
+    /// Danger level chosen for the next run (D0 through D3).
+    pub danger: u8,
+    /// True once a run has chosen to carry on past wave 20.
+    pub endless: bool,
+    /// The one shelf offer locked for the next shop.
+    pub locked: Option<Offer>,
+    pub pick: Pick,
+    pub pick_cursor: usize,
 }
 
 impl Game {
@@ -101,6 +124,11 @@ impl Game {
             character: Character::Apprentice,
             next_wave: 1,
             kills: 0,
+            danger: meta.danger.min(MAX_DANGER),
+            endless: false,
+            locked: None,
+            pick: Pick::None,
+            pick_cursor: 0,
         }
     }
 
@@ -164,17 +192,38 @@ impl Game {
         }
     }
 
+    fn set_danger(&mut self, danger: u8) {
+        let danger = danger.min(MAX_DANGER);
+        if self.danger != danger {
+            self.danger = danger;
+            self.meta.danger = danger;
+            self.save_dirty = true;
+        }
+    }
+
     fn update_character(&mut self, intent: &Intent, events: &mut Vec<Event>) {
-        move_cursor(&mut self.cursor, intent, CHARACTERS.len());
         if intent.back {
             self.phase = Phase::Title;
             self.cursor = 0;
             return;
         }
+        if intent.left {
+            self.set_danger(self.danger.saturating_sub(1));
+        }
+        if intent.right {
+            self.set_danger((self.danger + 1).min(MAX_DANGER));
+        }
+        if intent.up {
+            self.cursor = (self.cursor + CHARACTERS.len() - 1) % CHARACTERS.len();
+        }
+        if intent.down {
+            self.cursor = (self.cursor + 1) % CHARACTERS.len();
+        }
+        self.cursor = self.cursor.min(CHARACTERS.len() - 1);
         if !intent.confirm {
             return;
         }
-        let character = CHARACTERS[self.cursor.min(CHARACTERS.len() - 1)];
+        let character = CHARACTERS[self.cursor];
         if !self.meta.character_available(character) {
             events.push(Event::Denied);
             return;
@@ -183,13 +232,16 @@ impl Game {
         let build = Build::default();
         self.character = character;
         self.kills = 0;
+        self.endless = false;
+        self.locked = None;
+        self.pick = Pick::None;
         self.seed = self
             .seed
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1_442_695_040_888_963_407);
         self.next_wave = 1;
         self.carry = Some(Carry {
-            hp: build.max_hp(def.hp),
+            hp: items::max_hp(&build, &[], def.hp),
             materials: if self.meta.is_unlocked(UnlockId::Parts) {
                 SPARE_PARTS_SCRAP
             } else {
@@ -201,6 +253,8 @@ impl Game {
                 .iter()
                 .map(|id| WeaponInst::new(*id, 1))
                 .collect(),
+            items: Vec::new(),
+            danger: self.danger,
         });
         self.start_wave();
     }
@@ -221,9 +275,12 @@ impl Game {
                 if self.cursor == 0 {
                     self.paused = false;
                 } else {
-                    let wave = self.run.as_ref().map_or(1, |run| run.wave);
-                    self.kills += self.run.as_ref().map_or(0, |run| run.kills);
-                    self.finish(false, wave.saturating_sub(1));
+                    let (wave, kills, danger) = self.run.as_ref().map_or(
+                        (1, 0, self.danger),
+                        |run| (run.wave, run.kills, run.danger),
+                    );
+                    self.kills += kills;
+                    self.finish(false, wave.saturating_sub(1), danger);
                 }
             }
             return;
@@ -250,11 +307,41 @@ impl Game {
                 self.phase = Phase::LevelUp;
                 self.cursor = 0;
             }
+            RunState::Victory if run.wave > LAST_WAVE => {
+                // An endless boss is down: the night shift simply carries on.
+                let wave = run.wave;
+                self.kills += run.kills;
+                self.carry = Some(run.carry());
+                self.next_wave = wave + 1;
+                let build = self.carry.as_ref().map_or(Build::default(), |carry| carry.build);
+                self.roll_choices(wave, &build);
+                self.run = None;
+                self.phase = Phase::LevelUp;
+                self.cursor = 0;
+            }
+            RunState::Victory if run.wave == LAST_WAVE && !self.endless => {
+                let kills = run.kills;
+                let danger = run.danger;
+                self.kills += kills;
+                self.carry = Some(run.carry());
+                self.run = None;
+                self.results = Some(Results {
+                    won: true,
+                    waves: LAST_WAVE,
+                    kills: self.kills,
+                    cores: 0,
+                    best: self.meta.best_at(danger).max(LAST_WAVE),
+                    danger,
+                    choice: true,
+                });
+                self.phase = Phase::Results;
+                self.cursor = 0;
+            }
             RunState::Defeat | RunState::Victory => {
                 let won = run.state == RunState::Victory;
-                let (wave, kills) = (run.wave, run.kills);
+                let (wave, kills, danger) = (run.wave, run.kills, run.danger);
                 self.kills += kills;
-                self.finish(won, if won { wave } else { wave - 1 });
+                self.finish(won, if won { wave } else { wave - 1 }, danger);
             }
         }
     }
@@ -270,38 +357,109 @@ impl Game {
             return;
         }
         let choice = self.choices[self.cursor.min(count - 1)];
+        let base = self.character.def().hp;
         if let Some(carry) = self.carry.as_mut() {
+            let before = items::max_hp(&carry.build, &carry.items, base);
             carry.build.add(choice.stat, choice.rarity.levels());
-            if choice.stat == Stat::MaxHp {
-                carry.hp += 6.0 * choice.rarity.levels() as f32;
+            let after = items::max_hp(&carry.build, &carry.items, base);
+            if choice.stat == Stat::MaxHp && after > before {
+                carry.hp += after - before;
             }
+            carry.hp = carry.hp.min(after);
         }
         events.push(Event::StatPicked);
         self.enter_shop();
     }
 
+    fn move_shop_cursor(&mut self, intent: &Intent, rows: usize) {
+        if rows == 0 {
+            self.cursor = 0;
+            return;
+        }
+        if intent.up {
+            self.cursor = (self.cursor + rows - 1) % rows;
+        }
+        if intent.down {
+            self.cursor = (self.cursor + 1) % rows;
+        }
+        self.cursor = self.cursor.min(rows - 1);
+    }
+
     fn update_shop(&mut self, intent: &Intent, events: &mut Vec<Event>) {
+        let wave = self.next_wave;
+        if self.pick != Pick::None {
+            self.update_pick(intent, events, wave);
+            return;
+        }
         let offers = self.shop.as_ref().map_or(0, |shop| shop.offers.len());
         let rows = offers + 3;
-        move_cursor(&mut self.cursor, intent, rows);
+        self.move_shop_cursor(intent, rows);
         if intent.back {
             self.start_wave();
+            return;
+        }
+        if intent.left {
+            let has_weapons = self.carry.as_ref().is_some_and(|carry| !carry.weapons.is_empty());
+            if has_weapons {
+                self.pick = Pick::Sell;
+                self.pick_cursor = 0;
+            } else {
+                events.push(Event::Denied);
+            }
+            return;
+        }
+        if intent.right {
+            let changed = self.cursor < offers
+                && self
+                    .shop
+                    .as_mut()
+                    .is_some_and(|shop| shop.lock(self.cursor));
+            if changed {
+                events.push(Event::LockToggled);
+                self.snapshot(true);
+            } else {
+                events.push(Event::Denied);
+            }
             return;
         }
         if !intent.confirm {
             return;
         }
-        let wave = self.next_wave;
-        let outcome = match self.cursor {
-            row if row < offers => match (self.shop.as_mut(), self.carry.as_mut()) {
-                (Some(shop), Some(carry)) => shop
-                    .buy(row, &mut carry.materials, &mut carry.build, &mut carry.weapons)
-                    .map(|bought| match bought {
-                        BuyOutcome::Bought => Event::Purchased,
-                        BuyOutcome::Merged => Event::Merged,
-                    }),
-                _ => Err(BuyError::Sold),
-            },
+        let outcome: Result<Event, BuyError> = match self.cursor {
+            row if row < offers => {
+                let plan = match (self.shop.as_ref(), self.carry.as_ref()) {
+                    (Some(shop), Some(carry)) => shop.can_buy(row, &carry.weapons, carry.materials),
+                    _ => Err(BuyError::Sold),
+                };
+                match plan {
+                    Ok(_) => match (self.shop.as_mut(), self.carry.as_mut()) {
+                        (Some(shop), Some(carry)) => shop
+                            .buy(
+                                row,
+                                &mut carry.materials,
+                                &mut carry.build,
+                                &mut carry.weapons,
+                                &mut carry.items,
+                            )
+                            .map(|bought| match bought {
+                                BuyOutcome::Bought => Event::Purchased,
+                                BuyOutcome::Merged => Event::Merged,
+                            }),
+                        _ => Err(BuyError::Sold),
+                    },
+                    Err(BuyError::Replace) => {
+                        // Weapon slots are full: pick the slot to swap out.
+                        let slots = self.carry.as_ref().map_or(0, |carry| carry.weapons.len());
+                        if slots > 0 {
+                            self.pick = Pick::Swap(row);
+                            self.pick_cursor = 0;
+                            return;
+                        }
+                        Err(BuyError::NoSlot)
+                    }
+                    Err(other) => Err(other),
+                }
+            }
             row if row == offers => {
                 match (self.shop.as_mut(), self.carry.as_mut()) {
                     (Some(shop), Some(carry)) => {
@@ -313,7 +471,15 @@ impl Game {
                         );
                         let meta = self.meta;
                         let build = carry.build;
-                        if shop.reroll(&mut rng, wave, &meta, &build, &carry.weapons, &mut carry.materials) {
+                        if shop.reroll(
+                            &mut rng,
+                            wave,
+                            &meta,
+                            &build,
+                            &carry.weapons,
+                            &carry.items,
+                            &mut carry.materials,
+                        ) {
                             Ok(Event::Purchased)
                         } else {
                             Err(BuyError::NotEnough)
@@ -324,7 +490,7 @@ impl Game {
             }
             row if row == offers + 1 => match (self.shop.as_mut(), self.carry.as_mut()) {
                 (Some(shop), Some(carry)) => {
-                    let max_hp = carry.build.max_hp(self.character.def().hp);
+                    let max_hp = items::max_hp(&carry.build, &carry.items, self.character.def().hp);
                     shop.repair(wave, &mut carry.materials, &mut carry.hp, max_hp)
                         .map(|()| Event::Purchased)
                 }
@@ -344,7 +510,79 @@ impl Game {
         }
     }
 
+    /// Choosing a carried weapon to recycle or to swap for a shelf offer.
+    fn update_pick(&mut self, intent: &Intent, events: &mut Vec<Event>, wave: u32) {
+        let slots = self.carry.as_ref().map_or(0, |carry| carry.weapons.len());
+        if slots == 0 {
+            self.pick = Pick::None;
+            return;
+        }
+        self.pick_cursor = self.pick_cursor.min(slots - 1);
+        if intent.up || intent.left {
+            self.pick_cursor = (self.pick_cursor + slots - 1) % slots;
+        }
+        if intent.down || intent.right {
+            self.pick_cursor = (self.pick_cursor + 1) % slots;
+        }
+        if intent.back {
+            self.pick = Pick::None;
+            return;
+        }
+        if !intent.confirm {
+            return;
+        }
+        let slot = self.pick_cursor.min(slots - 1);
+        let pick = self.pick;
+        let outcome: Result<Event, BuyError> = match (self.shop.as_mut(), self.carry.as_mut()) {
+            (Some(shop), Some(carry)) => match pick {
+                Pick::Sell => shop
+                    .sell(slot, wave, &mut carry.materials, &mut carry.weapons)
+                    .map(Event::Sold),
+                Pick::Swap(index) => shop
+                    .replace(index, slot, wave, &mut carry.materials, &mut carry.weapons)
+                    .map(|_| Event::Replaced),
+                Pick::None => Err(BuyError::Sold),
+            },
+            _ => Err(BuyError::Sold),
+        };
+        match outcome {
+            Ok(event) => {
+                events.push(event);
+                self.pick = Pick::None;
+                self.snapshot(true);
+            }
+            Err(_) => events.push(Event::Denied),
+        }
+    }
+
     fn update_results(&mut self, intent: &Intent) {
+        let Some(res) = self.results else {
+            return;
+        };
+        if res.choice && self.carry.is_some() {
+            if intent.left || intent.up {
+                self.cursor = 0;
+            }
+            if intent.right || intent.down {
+                self.cursor = 1;
+            }
+            if intent.back {
+                self.finish(true, res.waves, res.danger);
+                return;
+            }
+            if !intent.confirm {
+                return;
+            }
+            if self.cursor == 0 {
+                self.results = None;
+                self.endless = true;
+                self.next_wave = LAST_WAVE + 1;
+                self.enter_shop();
+            } else {
+                self.finish(true, res.waves, res.danger);
+            }
+            return;
+        }
         if intent.confirm || intent.back {
             self.results = None;
             self.phase = Phase::Title;
@@ -376,9 +614,10 @@ impl Game {
         let mut pool = STATS.to_vec();
         rng.shuffle(&mut pool);
         let luck = build.luck();
+        let count = self.character.choice_count();
         self.choices = pool
             .into_iter()
-            .take(LEVEL_CHOICES)
+            .take(count)
             .map(|stat| StatChoice {
                 stat,
                 rarity: shop::roll_rarity(&mut rng, wave, luck),
@@ -389,13 +628,23 @@ impl Game {
     fn enter_shop(&mut self) {
         let wave = self.next_wave;
         let mut rng = Rng::new(self.seed ^ 0x5A5A_0000_0000_0000 ^ wave as u64);
-        let (build, weapons) = self.carry.as_ref().map_or(
-            (Build::default(), Vec::new()),
-            |carry| (carry.build, carry.weapons.clone()),
+        let (build, weapons, items) = self.carry.as_ref().map_or(
+            (Build::default(), Vec::new(), Vec::new()),
+            |carry| (carry.build, carry.weapons.clone(), carry.items.clone()),
         );
-        self.shop = Some(ShopState::new(&mut rng, wave, &self.meta, &build, &weapons));
+        let prev: Vec<Offer> = self.locked.take().into_iter().collect();
+        self.shop = Some(ShopState::new(
+            &mut rng,
+            wave,
+            &self.meta,
+            &build,
+            &weapons,
+            &items,
+            &prev,
+        ));
         self.phase = Phase::Shop;
         self.cursor = 0;
+        self.pick = Pick::None;
         self.snapshot(true);
     }
 
@@ -404,12 +653,16 @@ impl Game {
             self.phase = Phase::Title;
             return;
         };
-        let wave = self.next_wave.clamp(1, LAST_WAVE);
+        if let Some(shop) = &self.shop {
+            self.locked = shop.locked();
+        }
+        let wave = self.next_wave.clamp(1, MAX_WAVE);
         self.shop = None;
         self.choices.clear();
         self.phase = Phase::Wave;
         self.paused = false;
         self.cursor = 0;
+        self.pick = Pick::None;
         self.snapshot(false);
         let seed = self.seed ^ (wave as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         self.run = Some(Run::new(seed, wave, self.character, carry));
@@ -423,11 +676,18 @@ impl Game {
         self.seed = saved.seed;
         self.character = saved.character;
         self.next_wave = saved.next_wave;
+        let danger = saved.danger.min(MAX_DANGER);
+        self.danger = danger;
+        self.endless = saved.next_wave > LAST_WAVE;
+        self.locked = saved.locked;
+        self.pick = Pick::None;
         self.carry = Some(Carry {
             hp: saved.hp,
             materials: saved.materials,
             build: saved.build,
             weapons: saved.weapons.clone(),
+            items: saved.items.clone(),
+            danger,
         });
         if saved.offers.is_empty() {
             self.start_wave();
@@ -442,14 +702,18 @@ impl Game {
         }
     }
 
-    fn finish(&mut self, won: bool, waves: u32) {
-        let cores = self.meta.record_run(waves, won);
+    fn finish(&mut self, won: bool, waves: u32, danger: u8) {
+        let danger = danger.min(MAX_DANGER);
+        let passed = won || self.endless;
+        let cores = self.meta.record_run(waves, passed, danger);
         self.results = Some(Results {
             won,
             waves,
             kills: self.kills,
             cores,
-            best: self.meta.best_wave,
+            best: self.meta.best_at(danger),
+            danger,
+            choice: false,
         });
         self.run = None;
         self.carry = None;
@@ -460,6 +724,9 @@ impl Game {
         self.phase = Phase::Results;
         self.cursor = 0;
         self.save_dirty = true;
+        self.endless = false;
+        self.locked = None;
+        self.pick = Pick::None;
     }
 
     /// Writes the run as it will be found when the player comes back.
@@ -467,19 +734,22 @@ impl Game {
         let Some(carry) = self.carry.as_ref() else {
             return;
         };
-        let (offers, rerolls, repaired) = match (&self.shop, with_offers) {
-            (Some(shop), true) => (shop.offers.clone(), shop.rerolls, shop.repaired),
-            _ => (Vec::new(), 0, false),
+        let (offers, rerolls, repaired, locked) = match (&self.shop, with_offers) {
+            (Some(shop), true) => (shop.offers.clone(), shop.rerolls, shop.repaired, None),
+            _ => (Vec::new(), 0, false, self.locked),
         };
         self.saved = Some(RunSave {
             seed: self.seed,
             next_wave: self.next_wave,
             character: self.character,
+            danger: carry.danger,
             hp: carry.hp,
             materials: carry.materials,
             build: carry.build,
             weapons: carry.weapons.clone(),
+            items: carry.items.clone(),
             offers,
+            locked,
             rerolls,
             repaired,
         });
