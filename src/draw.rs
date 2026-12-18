@@ -33,8 +33,9 @@ const RED: u32 = 0xE5484D;
 const STEAM: u32 = 0xBFE6FF;
 const INK: u32 = 0x1A0E08;
 
-/// Canvas pixels per world unit: the panel shows about 890 × 670 units of floor.
-const WORLD: f32 = 0.72;
+/// Canvas pixels per world unit: the panel shows about 700 × 520 units of
+/// floor, so the robot reads at nearly forty pixels on the R36S panel.
+const WORLD: f32 = 0.92;
 
 /// Draws whatever phase the game is in, in canvas pixels.
 pub fn frame(game: &Game, fx: &Fx, view: View) {
@@ -111,18 +112,19 @@ fn world(game: &Game, fx: &Fx, view: View) {
             _ => rgb(GOLD),
         };
         gfx::line(
-            bullet.x - bullet.vx / speed * 16.0,
-            bullet.y - bullet.vy / speed * 16.0,
+            bullet.x - bullet.vx / speed * 20.0,
+            bullet.y - bullet.vy / speed * 20.0,
             bullet.x,
             bullet.y,
-            bullet.radius * 1.5,
+            bullet.radius * 1.7,
             gfx::fade(color, 0.55),
         );
-        gfx::circle(bullet.x, bullet.y, bullet.radius * 0.8, color);
+        gfx::circle(bullet.x, bullet.y, bullet.radius * 1.0, color);
     }
     for bullet in &run.enemy_bullets {
-        gfx::circle(bullet.x, bullet.y, bullet.radius + 2.5, rgb(0x4A0F1E));
-        gfx::circle(bullet.x, bullet.y, bullet.radius, rgb(0xFF5C7A));
+        gfx::circle(bullet.x, bullet.y, bullet.radius + 3.2, rgb(0x4A0F1E));
+        gfx::circle(bullet.x, bullet.y, bullet.radius + 0.8, rgb(0xFF5C7A));
+        gfx::circle(bullet.x - 1.0, bullet.y - 1.2, bullet.radius * 0.35, rgb(0xFFD9E2));
     }
     fx.draw_alpha();
     // One additive pass for the floor light, every glowing creature, the
@@ -152,7 +154,7 @@ thread_local! {
     static FLOOR_TEX: OnceCell<ffi::Texture2D> = const { OnceCell::new() };
 }
 
-const FLOOR_TILE: i32 = 100;
+const FLOOR_TILE: i32 = 80;
 
 fn floor_texture() -> ffi::Texture2D {
     FLOOR_TEX.with(|cell| {
@@ -175,7 +177,7 @@ fn floor_texture() -> ffi::Texture2D {
                     ffi::ImageDrawRectangle(&mut img, x + 2, y + tile - 4, tile - 4, 2, rgb(0x16110E));
                     ffi::ImageDrawRectangle(&mut img, x + tile - 4, y + 2, 2, tile - 4, rgb(0x16110E));
                     // rivets in each corner
-                    for (rx, ry) in [(x + 9, y + 9), (x + tile - 9, y + 9), (x + 9, y + tile - 9), (x + tile - 9, y + tile - 9)] {
+                    for (rx, ry) in [(x + 8, y + 8), (x + tile - 8, y + 8), (x + 8, y + tile - 8), (x + tile - 8, y + tile - 8)] {
                         ffi::ImageDrawCircle(&mut img, rx, ry, 2, rgb(0x3A2E26));
                         ffi::ImageDrawCircle(&mut img, rx - 1, ry - 1, 1, rgb(0x504034));
                     }
@@ -185,24 +187,24 @@ fn floor_texture() -> ffi::Texture2D {
             // Central furnace motif: concentric brass rings and a dark core.
             let (cx, cy) = (w / 2, h / 2);
             for (radius, color) in [
-                (170i32, rgb(0x3A2A20)),
-                (158, rgb(0x4A3526)),
-                (110, rgb(0x3A2A20)),
-                (100, rgb(0x4A3526)),
+                (136i32, rgb(0x3A2A20)),
+                (126, rgb(0x4A3526)),
+                (88, rgb(0x3A2A20)),
+                (80, rgb(0x4A3526)),
             ] {
-                draw_ring_img(&mut img, cx, cy, radius, 5, color);
+                draw_ring_img(&mut img, cx, cy, radius, 4, color);
             }
             // radial ticks on the outer ring
             for n in 0..24 {
                 let a = n as f32 * TAU / 24.0;
                 let (s, c) = (a.sin(), a.cos());
-                let (x0, y0) = (cx as f32 + s * 134.0, cy as f32 + c * 134.0);
-                let (x1, y1) = (cx as f32 + s * 150.0, cy as f32 + c * 150.0);
+                let (x0, y0) = (cx as f32 + s * 107.0, cy as f32 + c * 107.0);
+                let (x1, y1) = (cx as f32 + s * 120.0, cy as f32 + c * 120.0);
                 ffi::ImageDrawLineEx(&mut img, gfx::v(x0, y0), gfx::v(x1, y1), 3, rgb(0x3A2A20));
             }
             // warm scorch in the very centre
-            for ring in (0..90).rev().step_by(6) {
-                let t = ring as f32 / 90.0;
+            for ring in (0..72).rev().step_by(5) {
+                let t = ring as f32 / 72.0;
                 let shade = gfx::mix(rgb(0x3A2015), rgb(0x1A1512), t);
                 ffi::ImageDrawCircle(&mut img, cx, cy, ring, shade);
             }
@@ -245,7 +247,7 @@ fn floor(time: f32) {
     let (cx, cy) = (ARENA_W / 2.0, ARENA_H / 2.0);
     let pulse = 0.5 + 0.5 * (time * 1.6).sin();
     if !perf::is_low() {
-        gfx::light(cx, cy, 220.0, gfx::fade(rgb(0xFF6A2A), 0.06 + 0.05 * pulse));
+        gfx::light(cx, cy, 180.0, gfx::fade(rgb(0xFF6A2A), 0.06 + 0.05 * pulse));
     }
 }
 
@@ -254,25 +256,25 @@ fn pickup_shape(pickup: &Pickup, time: f32) {
         return;
     }
     let (x, y) = (pickup.x, pickup.y);
-    let bob = (time * 3.2 + x * 0.03).sin() * 1.6;
+    let bob = (time * 3.2 + x * 0.03).sin() * 1.9;
     match pickup.kind {
-        PickupKind::Scrap => gfx::poly(x, y, 4, 5.5, 45.0, rgb(GOLD)),
+        PickupKind::Scrap => gfx::poly(x, y, 4, 6.6, 45.0, rgb(GOLD)),
         PickupKind::Heart => {
-            let (hx, hy) = (x, y - 1.0 + bob);
-            gfx::light(hx, hy, 15.0, gfx::fade(rgb(0xFF5C7A), 0.25));
-            gfx::circle(hx - 3.2, hy - 2.0, 3.7, rgb(0xFF5C7A));
-            gfx::circle(hx + 3.2, hy - 2.0, 3.7, rgb(0xFF5C7A));
-            gfx::poly(hx, hy + 3.6, 4, 5.0, 45.0, rgb(0xFF5C7A));
-            gfx::circle(hx - 4.0, hy - 3.0, 1.3, rgb(0xFFD9E2));
+            let (hx, hy) = (x, y - 1.4 + bob);
+            gfx::light(hx, hy, 18.0, gfx::fade(rgb(0xFF5C7A), 0.25));
+            gfx::circle(hx - 3.8, hy - 2.4, 4.4, rgb(0xFF5C7A));
+            gfx::circle(hx + 3.8, hy - 2.4, 4.4, rgb(0xFF5C7A));
+            gfx::poly(hx, hy + 4.2, 4, 6.0, 45.0, rgb(0xFF5C7A));
+            gfx::circle(hx - 4.8, hy - 3.6, 1.6, rgb(0xFFD9E2));
         }
         PickupKind::Crate => {
             let (cx, cy) = (x, y + bob);
-            gfx::light(cx, cy, 20.0, gfx::fade(rgb(GOLD), 0.22));
-            gfx::rrect(cx - 8.0, cy - 8.0, 16.0, 16.0, 3.0, rgb(0x8A5A2E));
-            gfx::rrect_lines(cx - 8.0, cy - 8.0, 16.0, 16.0, 3.0, 1.8, rgb(GOLD));
-            gfx::rect(cx - 8.0, cy - 1.5, 16.0, 3.0, rgb(0x4A2E16));
-            gfx::rect(cx - 1.5, cy - 8.0, 3.0, 16.0, rgb(0x4A2E16));
-            gfx::poly(cx, cy, 4, 3.0, 45.0, rgb(0xFFE08A));
+            gfx::light(cx, cy, 24.0, gfx::fade(rgb(GOLD), 0.22));
+            gfx::rrect(cx - 10.0, cy - 10.0, 20.0, 20.0, 3.5, rgb(0x8A5A2E));
+            gfx::rrect_lines(cx - 10.0, cy - 10.0, 20.0, 20.0, 3.5, 2.0, rgb(GOLD));
+            gfx::rect(cx - 10.0, cy - 1.8, 20.0, 3.6, rgb(0x4A2E16));
+            gfx::rect(cx - 1.8, cy - 10.0, 3.6, 20.0, rgb(0x4A2E16));
+            gfx::poly(cx, cy, 4, 3.6, 45.0, rgb(0xFFE08A));
         }
     }
 }
@@ -349,13 +351,17 @@ struct Motion {
     squash: f32,
 }
 
-/// Picks the idle/walk cycle frame from a four-beat loop [0, 1, 0, 3] unless
-/// the creature is due for a blink (frame 2) right now.
+/// The eight-beat creature dance: neutral, lean left, neutral, swell up,
+/// neutral, lean right, neutral, settle. A blink lands on top of any beat.
+const BEATS: [usize; 8] = [0, 1, 0, 4, 0, 3, 0, 5];
+
+/// Picks the current beat frame from the eight-step loop unless the creature
+/// is due for a blink (frame 2) right now.
 fn cycle_frame(clock: f32, fps: f32, blink: bool) -> usize {
     if blink {
         2
     } else {
-        [0, 1, 0, 3][((clock * fps) as i32).rem_euclid(4) as usize]
+        BEATS[((clock * fps * 1.35) as i32).rem_euclid(8) as usize]
     }
 }
 
@@ -392,7 +398,7 @@ fn enemy_motion(enemy: &Enemy, time: f32) -> Motion {
         Spark => {
             // A live spark never sits still: it spins and crackles.
             Motion {
-                frame: [0, 1, 0, 3][((t * 13.0) as i32).rem_euclid(4) as usize],
+                frame: [0, 1, 4, 0, 3, 5][((t * 13.0) as i32).rem_euclid(6) as usize],
                 bob: (t * 5.6).sin() * r * 0.12,
                 tilt: (t * 250.0) % 360.0,
                 squash: 1.0 + 0.08 * (t * 11.0).sin(),
@@ -477,19 +483,19 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
         _ => {}
     }
     // A sprite is a little larger than the collision circle so the art reads.
-    let d = r * 2.7;
+    let d = r * 3.0;
     if enemy.elite {
         let pulse = 0.5 + 0.5 * (time * 5.0 + enemy.id as f32).sin();
-        // Outside the sprite's own footprint (2.7r across) so the gold hoop reads as a whole ring.
+        // Outside the sprite's own footprint (diameter 3r) so the gold hoop reads as a whole ring.
         if !perf::is_low() {
-            gfx::light(x, y, r * 2.6, gfx::fade(rgb(GOLD), 0.2 + 0.16 * pulse));
+            gfx::light(x, y, r * 2.9, gfx::fade(rgb(GOLD), 0.2 + 0.16 * pulse));
         }
-        gfx::ring(x, y, r * 1.42, r * 1.58, 0.0, 360.0, gfx::fade(rgb(GOLD), 0.78 + 0.22 * pulse));
-        gfx::ring(x, y, r * 1.63, r * 1.70, 0.0, 360.0, gfx::fade(rgb(0xFFFFFF), 0.35 + 0.3 * pulse));
+        gfx::ring(x, y, r * 1.62, r * 1.78, 0.0, 360.0, gfx::fade(rgb(GOLD), 0.78 + 0.22 * pulse));
+        gfx::ring(x, y, r * 1.84, r * 1.92, 0.0, 360.0, gfx::fade(rgb(0xFFFFFF), 0.35 + 0.3 * pulse));
         // Two sparks chasing each other round the hoop.
         for k in 0..2 {
             let a = time * 3.2 + enemy.id as f32 + k as f32 * PI;
-            gfx::light(x + a.cos() * r * 1.55, y + a.sin() * r * 1.55, 7.0, gfx::fade(rgb(0xFFFFFF), 0.75));
+            gfx::light(x + a.cos() * r * 1.77, y + a.sin() * r * 1.77, 8.0, gfx::fade(rgb(0xFFFFFF), 0.75));
         }
     }
     sprites::draw_anim_ex(
@@ -520,7 +526,7 @@ fn boss_shape(enemy: &Enemy, time: f32) {
     let tilt = (time * 1.7).sin() * 1.4 + (time * 29.0).sin() * quake * 1.3;
     let squash = 1.0 + 0.045 * (time * beat).sin();
     let y = enemy.y + bob + jy;
-    gfx::light(x + jx, y, r * perf::pick(2.4, 2.0), gfx::fade(hot, 0.18 + 0.2 * pulse));
+    gfx::light(x + jx, y, r * perf::pick(2.6, 2.2), gfx::fade(hot, 0.18 + 0.2 * pulse));
     // The furnace-heart keeps a pulsing core halo over its pixel face.
     gfx::ring(x + jx, y, r * 1.02, r * 1.12, 0.0, 360.0, gfx::fade(hot, 0.4 + 0.4 * pulse));
     // Embers spiralling up off its crown.
@@ -533,8 +539,8 @@ fn boss_shape(enemy: &Enemy, time: f32) {
         let life = (1.0 - rise).min(rise * 6.0).clamp(0.0, 1.0);
         gfx::light(ex, ey, 5.0 + 3.0 * life, gfx::fade(rgb(0xFFB35C), 0.6 * life));
     }
-    let frame = [0, 1, 2, 3][((time * (5.0 + rage * 1.5)) as i32).rem_euclid(4) as usize];
-    let d = r * 2.5;
+    let frame = [0, 1, 2, 3, 4, 5, 6, 7][((time * (5.0 + rage * 1.5)) as i32).rem_euclid(8) as usize];
+    let d = r * 2.8;
     sprites::draw_anim_ex(
         sprites::enemy(forge_core::EnemyKind::Boss),
         frame,
@@ -568,10 +574,10 @@ fn player_shape(run: &Run, time: f32) {
     } else if overdriven {
         let hop = (time * 12.0).sin();
         (
-            [1, 0, 2, 0][((time * 12.0) as usize) % 4],
-            -hop.abs() * 1.6,
-            player.facing.0 * 4.0,
-            1.0 + 0.05 * hop,
+            [5, 1, 5, 0][((time * 12.0) as usize) % 4],
+            -hop.abs() * 2.0,
+            player.facing.0 * 5.0,
+            1.0 + 0.06 * hop,
         )
     } else if player.moving {
         let step = (time * 9.0).sin();
@@ -591,15 +597,16 @@ fn player_shape(run: &Run, time: f32) {
         )
     };
     // Ground shadow keeps the sprite planted in the foundry; it tightens as it hops.
-    let shadow = PLAYER_RADIUS * (1.0 + bob * 0.035);
-    gfx::ellipse(x, y + PLAYER_RADIUS * 0.95, shadow, PLAYER_RADIUS * 0.4, gfx::fade(rgb(0x000000), 0.35));
+    let body = PLAYER_RADIUS * 3.2;
+    let shadow = body * 0.43 * (1.0 + bob * 0.03);
+    gfx::ellipse(x, y + PLAYER_RADIUS * 1.28, shadow, PLAYER_RADIUS * 0.42, gfx::fade(rgb(0x000000), 0.35));
     if overdriven {
         let flicker = 0.35 + 0.15 * (time * 10.0).sin();
-        gfx::light(x, y, perf::pick(38.0, 30.0), gfx::fade(rgb(FLAME), flicker));
+        gfx::light(x, y, perf::pick(44.0, 35.0), gfx::fade(rgb(FLAME), flicker));
     } else if heat > 0.3 && !dazed {
-        gfx::light(x, y, 16.0 + 14.0 * heat, gfx::fade(core, 0.35 * heat));
+        gfx::light(x, y, 19.0 + 17.0 * heat, gfx::fade(core, 0.35 * heat));
     }
-    let d = PLAYER_RADIUS * 2.9;
+    let d = body;
     sprites::draw_anim_ex(
         sprites::player(run.character),
         frame,
@@ -617,15 +624,15 @@ fn player_shape(run: &Run, time: f32) {
         if stride < 0.5 {
             let life = 1.0 - stride / 0.5;
             let side = if ((time * 9.0 / PI) as usize) % 2 == 0 { -1.0 } else { 1.0 };
-            gfx::light(x + side * 7.0, y + PLAYER_RADIUS * 0.9, 4.0 + 3.0 * life, gfx::fade(rgb(0xFFE2B8), 0.3 * life));
+            gfx::light(x + side * 9.0, y + PLAYER_RADIUS * 1.15, 5.0 + 3.6 * life, gfx::fade(rgb(0xFFE2B8), 0.3 * life));
         }
     }
     // Heat gauge lives on the robot: a ring that fills as the furnace heats.
     if heat > 0.02 {
-        gfx::ring(x, y, PLAYER_RADIUS + 4.0, PLAYER_RADIUS + 6.5, -90.0, -90.0 + 360.0 * heat, core);
+        gfx::ring(x, y, PLAYER_RADIUS + 7.0, PLAYER_RADIUS + 10.0, -90.0, -90.0 + 360.0 * heat, core);
     }
     if dazed {
-        gfx::ring(x, y, PLAYER_RADIUS + 8.0, PLAYER_RADIUS + 10.0, 0.0, 360.0, gfx::fade(rgb(RED), 0.6));
+        gfx::ring(x, y, PLAYER_RADIUS + 11.0, PLAYER_RADIUS + 14.0, 0.0, 360.0, gfx::fade(rgb(RED), 0.6));
     }
 }
 
@@ -645,10 +652,10 @@ struct Hover {
 /// Hand tools hug the body; guns and thrown gear sit a little further out.
 fn hover_radius(id: WeaponId) -> f32 {
     match id {
-        WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw => 38.0,
+        WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw => 43.0,
         WeaponId::Torch | WeaponId::Flamer | WeaponId::Nailgun | WeaponId::Rivet
-        | WeaponId::SteamCannon | WeaponId::ArcWelder => 47.0,
-        WeaponId::Rail | WeaponId::Harpoon | WeaponId::Molotov | WeaponId::Anvil => 54.0,
+        | WeaponId::SteamCannon | WeaponId::ArcWelder => 53.0,
+        WeaponId::Rail | WeaponId::Harpoon | WeaponId::Molotov | WeaponId::Anvil => 61.0,
     }
 }
 
@@ -696,7 +703,7 @@ fn weapon_ring(run: &Run, time: f32) {
 
     for (index, weapon) in weapons.iter().enumerate() {
         let def = weapon.id.def();
-        let size = 27.0 + weapon.level as f32 * 1.2;
+        let size = 30.0 + weapon.level as f32 * 1.3;
         if weapon.id == WeaponId::Saw {
             let blades = weapon.id.count_at(weapon.level);
             let reach = weapon.id.reach_at(weapon.level);
@@ -710,7 +717,7 @@ fn weapon_ring(run: &Run, time: f32) {
                     x: px + angle.cos() * reach,
                     y: py + angle.sin() * reach,
                     rot: (run.orbit * 260.0).to_degrees() + n as f32 * 37.0,
-                    size: 29.0 + weapon.level as f32,
+                    size: 32.0 + weapon.level as f32,
                     glow: 0.15,
                     dim: jammed,
                 };
@@ -790,16 +797,16 @@ fn lobs(run: &Run) {
             360.0,
             gfx::fade(hot, 0.14 + 0.34 * p),
         );
-        gfx::ellipse(x, y, 9.0 - 3.0 * p, 3.5, gfx::fade(rgb(0x000000), 0.35));
+        gfx::ellipse(x, y, 10.0 - 3.2 * p, 4.0, gfx::fade(rgb(0x000000), 0.35));
         sprites::draw_rot(
             weapon_art::sprite(lob.weapon),
             x,
             y - lift,
-            26.0 + lob.radius * 0.04,
+            30.0 + lob.radius * 0.045,
             p * 520.0,
             rgb(0xFFFFFF),
         );
-        gfx::light(x, y - lift, 18.0, gfx::fade(hot, 0.25));
+        gfx::light(x, y - lift, 20.0, gfx::fade(hot, 0.25));
     }
 }
 

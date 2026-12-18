@@ -37,8 +37,11 @@ Original game: its characters, art, sound and levels are the project's own.
   across a reroll or wave; hearts from plain slag and crates from elites and the
   boss (a crate gives a missing item, or scrap when you own them all); permanent
   unlocks kept between runs; five robots, eight slag kinds and the Furnace
-  Heart all drawn as multi-frame pixel animations (walk cycles, hops, blinking,
-  swinging weapons, a pulsing boss); a short four-panel opening film that slides
+  Heart all drawn as multi-frame pixel animations (six frames a robot with a
+  spark-swept overdrive pose, six a slag creature with flare and settle beats,
+  eight for the boss), rim-lit outlines and a compact 1280 × 960 foundry floor
+  drawn through a close 0.92 px-per-unit camera so the robot, slag and
+  hovering weapons read large on the 640 × 480 panel; a short four-panel opening film that slides
   by before the first wave and can be skipped with any face button; English and
   Simplified Chinese; synthesized sound
   effects; and a looping toy-workshop soundtrack that gets faster for the boss.

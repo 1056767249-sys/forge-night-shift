@@ -3,8 +3,8 @@
 use crate::text::Key;
 
 pub const DT: f32 = 1.0 / 60.0;
-pub const ARENA_W: f32 = 1600.0;
-pub const ARENA_H: f32 = 1200.0;
+pub const ARENA_W: f32 = 1280.0;
+pub const ARENA_H: f32 = 960.0;
 pub const MAX_WEAPONS: usize = 6;
 pub const MAX_ENEMIES: usize = 140;
 pub const MAX_WEAPON_LEVEL: u8 = 5;

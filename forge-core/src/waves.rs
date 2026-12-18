@@ -200,7 +200,7 @@ pub fn pick_kind(rng: &mut Rng, mix: &[(EnemyKind, f32)]) -> EnemyKind {
 /// A point on the arena's edge, out of the player's sight.
 pub fn spawn_point(rng: &mut Rng, px: f32, py: f32) -> (f32, f32) {
     const MARGIN: f32 = 40.0;
-    const CLEAR: f32 = 360.0;
+    const CLEAR: f32 = 440.0;
     for _ in 0..16 {
         let (x, y) = match rng.below(4) {
             0 => (rng.range(MARGIN, ARENA_W - MARGIN), MARGIN),
