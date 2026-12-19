@@ -9,6 +9,7 @@ use crate::draw;
 use crate::fx::Fx;
 use crate::gfx::{self, rgb, Align, View, H, W};
 use crate::intro::{self, Intro};
+use crate::sprites;
 use forge_core::content::{
     set_counts, set_tier, Build, Character, Stat, WeaponInst, ARENA_H, ARENA_W, LAST_WAVE,
 };
@@ -287,23 +288,44 @@ fn describe(game: &Game) -> String {
     }
 }
 
-/// The icon: the robot's furnace core inside the heat gauge.
+/// The icon: the little furnace robot itself — cyan goggles, glowing chest
+/// furnace — lit from below against the night, inside half a heat gauge.
 pub fn icon(view: View) {
     gfx::begin(view);
-    gfx::grad_v(0.0, 0.0, 512.0, 512.0, rgb(0x2A1810), rgb(0x0E0B0A));
+    // Night-blue workshop dark, so the orange robot and its fire read at
+    // watch-face sizes.
+    gfx::grad_v(0.0, 0.0, 512.0, 512.0, rgb(0x1B2A36), rgb(0x0A0D12));
+    // Half a heat gauge sweeps round the robot like a warm halo.
+    gfx::ring(256.0, 256.0, 224.0, 246.0, 0.0, 360.0, rgb(0x243440));
+    gfx::ring(256.0, 256.0, 224.0, 246.0, -90.0, 140.0, rgb(FLAME));
+    gfx::ring(256.0, 256.0, 228.0, 242.0, -86.0, 128.0, rgb(0xFFC46A));
+    // Furnace light rising from under the robot, plus a soft ember halo.
     gfx::additive(|| {
-        gfx::glow(256.0, 256.0, 260.0, gfx::fade(rgb(HOT), 0.35));
+        gfx::glow(256.0, 392.0, 280.0, gfx::fade(rgb(HOT), 0.5));
+        gfx::glow(256.0, 300.0, 190.0, gfx::fade(rgb(0xFFB05A), 0.2));
+        for (ex, ey, er, ea) in [
+            (84.0, 176.0, 11.0, 0.85),
+            (430.0, 150.0, 9.0, 0.75),
+            (108.0, 392.0, 8.0, 0.7),
+            (420.0, 372.0, 12.0, 0.8),
+            (376.0, 92.0, 7.0, 0.65),
+            (150.0, 96.0, 6.0, 0.6),
+        ] {
+            gfx::glow(ex, ey, er * 2.0, gfx::fade(rgb(0xFFC46A), ea));
+            gfx::circle(ex, ey, er * 0.42, gfx::fade(rgb(0xFFF0C2), ea));
+        }
     });
-    gfx::ring(256.0, 256.0, 168.0, 204.0, -90.0, 270.0, rgb(0x3A2A22));
-    gfx::ring(256.0, 256.0, 168.0, 204.0, -90.0, 60.0, rgb(FLAME));
-    gfx::circle(256.0, 256.0, 112.0, rgb(0x2B3036));
-    gfx::circle(256.0, 256.0, 98.0, rgb(0x596069));
-    gfx::additive(|| {
-        gfx::glow(256.0, 256.0, 150.0, gfx::fade(rgb(FLAME), 0.5));
-    });
-    gfx::circle(256.0, 256.0, 48.0, rgb(FLAME));
-    gfx::circle(256.0, 256.0, 30.0, rgb(GOLD));
-    gfx::circle(256.0 + 62.0, 256.0 - 58.0, 20.0, rgb(0xBFE6FF));
+    // 32 px sprite drawn at 12× so every texel is a crisp square.
+    gfx::ellipse(256.0, 446.0, 140.0, 21.0, gfx::fade(rgb(0x000000), 0.4));
+    sprites::draw_anim(
+        sprites::player(Character::Apprentice),
+        0,
+        256.0,
+        264.0,
+        384.0,
+        rgb(0xFFFFFF),
+        0.0,
+    );
     gfx::end();
 }
 
