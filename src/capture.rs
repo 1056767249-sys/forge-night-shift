@@ -10,8 +10,10 @@ use crate::fx::Fx;
 use crate::gfx::{self, rgb, Align, View, H, W};
 use crate::intro::{self, Intro};
 use crate::sprites;
+use crate::weapon_art;
 use forge_core::content::{
-    set_counts, set_tier, Build, Character, Stat, WeaponInst, ARENA_H, ARENA_W, LAST_WAVE,
+    set_counts, set_tier, Build, Character, EnemyKind, Stat, WeaponInst, ARENA_H, ARENA_W,
+    LAST_WAVE,
 };
 use forge_core::game::{Game, Intent, Phase};
 use forge_core::meta::Meta;
@@ -288,44 +290,57 @@ fn describe(game: &Game) -> String {
     }
 }
 
-/// The icon: the little furnace robot itself — cyan goggles, glowing chest
-/// furnace — lit from below against the night, inside half a heat gauge.
+/// The icon: the tiny furnace robot holding the line — hammer and saw
+/// orbiting, rivets flying — as glowing slag closes in from every side.
 pub fn icon(view: View) {
     gfx::begin(view);
-    // Night-blue workshop dark, so the orange robot and its fire read at
-    // watch-face sizes.
-    gfx::grad_v(0.0, 0.0, 512.0, 512.0, rgb(0x1B2A36), rgb(0x0A0D12));
-    // Half a heat gauge sweeps round the robot like a warm halo.
-    gfx::ring(256.0, 256.0, 224.0, 246.0, 0.0, 360.0, rgb(0x243440));
-    gfx::ring(256.0, 256.0, 224.0, 246.0, -90.0, 140.0, rgb(FLAME));
-    gfx::ring(256.0, 256.0, 228.0, 242.0, -86.0, 128.0, rgb(0xFFC46A));
-    // Furnace light rising from under the robot, plus a soft ember halo.
+    gfx::grad_v(0.0, 0.0, 512.0, 512.0, rgb(0x1A2632), rgb(0x090B10));
+    // Furnace light from the floor behind the hero.
     gfx::additive(|| {
-        gfx::glow(256.0, 392.0, 280.0, gfx::fade(rgb(HOT), 0.5));
-        gfx::glow(256.0, 300.0, 190.0, gfx::fade(rgb(0xFFB05A), 0.2));
-        for (ex, ey, er, ea) in [
-            (84.0, 176.0, 11.0, 0.85),
-            (430.0, 150.0, 9.0, 0.75),
-            (108.0, 392.0, 8.0, 0.7),
-            (420.0, 372.0, 12.0, 0.8),
-            (376.0, 92.0, 7.0, 0.65),
-            (150.0, 96.0, 6.0, 0.6),
-        ] {
-            gfx::glow(ex, ey, er * 2.0, gfx::fade(rgb(0xFFC46A), ea));
-            gfx::circle(ex, ey, er * 0.42, gfx::fade(rgb(0xFFF0C2), ea));
-        }
+        gfx::glow(256.0, 396.0, 310.0, gfx::fade(rgb(HOT), 0.55));
+        gfx::glow(256.0, 300.0, 210.0, gfx::fade(rgb(0xFFB05A), 0.18));
     });
-    // 32 px sprite drawn at 12× so every texel is a crisp square.
-    gfx::ellipse(256.0, 446.0, 140.0, 21.0, gfx::fade(rgb(0x000000), 0.4));
+    // The swarm at the edges: slag upper-left, cinder upper-right,
+    // molten low-left, spark low-right.
+    sprites::draw_anim(sprites::enemy(EnemyKind::Slag), 1, 92.0, 96.0, 132.0, rgb(0xFFFFFF), 0.0);
+    sprites::draw_anim(sprites::enemy(EnemyKind::Cinder), 1, 418.0, 100.0, 132.0, rgb(0xFFFFFF), 0.0);
+    sprites::draw_anim(sprites::enemy(EnemyKind::Molten), 1, 74.0, 418.0, 120.0, rgb(0xFFFFFF), 0.0);
+    sprites::draw_anim(sprites::enemy(EnemyKind::Spark), 1, 438.0, 420.0, 104.0, rgb(0xFFFFFF), 0.0);
+    // The hero, mid-cheer, with a hammer and a saw hovering at its sides.
+    gfx::ellipse(256.0, 448.0, 124.0, 19.0, gfx::fade(rgb(0x000000), 0.45));
     sprites::draw_anim(
         sprites::player(Character::Apprentice),
-        0,
+        1,
         256.0,
-        264.0,
-        384.0,
+        322.0,
+        288.0,
         rgb(0xFFFFFF),
         0.0,
     );
+    sprites::draw_rot(weapon_art::sprite(WeaponId::Hammer), 110.0, 284.0, 80.0, -24.0, rgb(0xFFFFFF));
+    sprites::draw_rot(weapon_art::sprite(WeaponId::Saw), 404.0, 296.0, 86.0, 14.0, rgb(0xFFFFFF));
+    // Rivets streaking from the robot into the cinder, with a hit star.
+    for (bx, by, tx, ty) in [(346.0, 200.0, 312.0, 228.0), (374.0, 170.0, 342.0, 196.0)] {
+        gfx::line(tx, ty, bx, by, 9.0, gfx::fade(rgb(0xFFB04A), 0.8));
+        gfx::circle(bx, by, 6.4, rgb(0xFFF3C0));
+    }
+    for k in 0..6 {
+        let a = k as f32 * std::f32::consts::TAU / 6.0 + 0.35;
+        gfx::line(
+            398.0 + a.cos() * 10.0,
+            138.0 + a.sin() * 10.0,
+            398.0 + a.cos() * 32.0,
+            138.0 + a.sin() * 32.0,
+            5.5,
+            rgb(0xFFF3C0),
+        );
+    }
+    gfx::additive(|| {
+        for (bx, by) in [(346.0, 200.0), (374.0, 170.0)] {
+            gfx::glow(bx, by, 26.0, gfx::fade(rgb(0xFFE08A), 0.95));
+        }
+        gfx::glow(398.0, 138.0, 58.0, gfx::fade(rgb(0xFFE08A), 0.95));
+    });
     gfx::end();
 }
 
