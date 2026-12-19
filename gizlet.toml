@@ -1,5 +1,5 @@
 id = "io.gizlet.forge-night-shift"
-version = "0.12.0"
+version = "0.13.0"
 kind = "app"
 name = "Forge Night Shift"
 category = "game"
