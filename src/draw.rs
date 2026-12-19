@@ -13,6 +13,7 @@ use forge_core::content::{
 use forge_core::game::{Game, Phase, Pick, TitleItem};
 use forge_core::heat::{HEAT_MAX, VENT_MIN};
 use forge_core::items::{self as item_rules, ItemGlyph};
+use forge_core::ring;
 use forge_core::shop::{repair_cost, BuyOutcome, OfferKind};
 use forge_core::sim::{Enemy, Pickup, PickupKind, Run};
 use forge_core::waves::WaveKind;
@@ -101,7 +102,7 @@ fn world(game: &Game, fx: &Fx, view: View) {
         enemy_shape(enemy, fx.time);
     }
     player_shape(run, fx.time);
-    weapon_ring(run, fx.time);
+    weapon_ring(run);
     lobs(run);
     for bullet in &run.bullets {
         let speed = bullet.vx.hypot(bullet.vy).max(1.0);
@@ -636,132 +637,22 @@ fn player_shape(run: &Run, time: f32) {
     }
 }
 
-/// One hovering weapon's placement for this frame.
-#[derive(Clone, Copy)]
-struct Hover {
-    id: WeaponId,
-    x: f32,
-    y: f32,
-    rot: f32,
-    size: f32,
-    glow: f32,
-    dim: bool,
-}
-
-/// How far from the robot's middle a hovering weapon floats, in world units.
-/// Hand tools hug the body; guns and thrown gear sit a little further out.
-fn hover_radius(id: WeaponId) -> f32 {
-    match id {
-        WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw => 43.0,
-        WeaponId::Torch | WeaponId::Flamer | WeaponId::Nailgun | WeaponId::Rivet
-        | WeaponId::SteamCannon | WeaponId::ArcWelder => 53.0,
-        WeaponId::Rail | WeaponId::Harpoon | WeaponId::Molotov | WeaponId::Anvil => 61.0,
-    }
-}
-
-fn is_melee(id: WeaponId) -> bool {
-    matches!(id, WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw)
-}
-
-/// Unit direction from (px, py) to the closest live slag within `max_range`.
-fn aim_at(run: &Run, px: f32, py: f32, max_range: f32) -> Option<(f32, f32)> {
-    let mut best: Option<(f32, f32, f32)> = None;
-    for enemy in &run.enemies {
-        if enemy.dead {
-            continue;
-        }
-        let (dx, dy) = (enemy.x - px, enemy.y - py);
-        let distance = dx.hypot(dy) - enemy.radius;
-        if distance > max_range {
-            continue;
-        }
-        if best.map_or(true, |(nearest, _, _)| distance < nearest) {
-            best = Some((distance, dx, dy));
-        }
-    }
-    best.map(|(_, dx, dy)| {
-        let length = dx.hypot(dy).max(1.0);
-        (dx / length, dy / length)
-    })
-}
-
 /// The weapons the robot carries, floating around it like little sparks
 /// hover off a welder: melee tools hug the body and lunge at a target, guns
 /// and thrown gear kick back and swing round to aim. Saws keep their own
 /// wider orbit, where their teeth actually bite.
-fn weapon_ring(run: &Run, time: f32) {
-    let player = &run.player;
-    let weapons = &player.weapons;
-    if weapons.is_empty() {
-        return;
-    }
-    let (px, py) = (player.x, player.y);
-    let count = weapons.len().max(1);
-    let jammed = player.heat.is_jammed() || player.heat.is_overheated();
-    let mut hovers = [Hover { id: WeaponId::Hammer, x: 0.0, y: 0.0, rot: 0.0, size: 0.0, glow: 0.0, dim: true }; 32];
-    let mut placed = 0;
-
-    for (index, weapon) in weapons.iter().enumerate() {
-        let def = weapon.id.def();
-        let size = 30.0 + weapon.level as f32 * 1.3;
-        if weapon.id == WeaponId::Saw {
-            let blades = weapon.id.count_at(weapon.level);
-            let reach = weapon.id.reach_at(weapon.level);
-            for n in 0..blades {
-                if placed >= hovers.len() {
-                    break;
-                }
-                let angle = run.orbit + TAU * n as f32 / blades as f32;
-                hovers[placed] = Hover {
-                    id: weapon.id,
-                    x: px + angle.cos() * reach,
-                    y: py + angle.sin() * reach,
-                    rot: (run.orbit * 260.0).to_degrees() + n as f32 * 37.0,
-                    size: 32.0 + weapon.level as f32,
-                    glow: 0.15,
-                    dim: jammed,
-                };
-                placed += 1;
-            }
-            continue;
-        }
-        if placed >= hovers.len() {
-            break;
-        }
-        // Slow drift around the robot plus a private hover bob per weapon.
-        let slot = TAU * index as f32 / count as f32;
-        let drift = slot + 0.20 * (time * 0.7 + index as f32 * 0.9).sin();
-        let base_r = hover_radius(weapon.id) + 2.5 * (time * 2.2 + index as f32 * 1.3).sin();
-        let aim = if jammed { None } else { aim_at(run, px, py, def.range.max(260.0)) };
-        // Each weapon keeps its own place on the ring, so two guns aiming at
-        // the same slag never stack on top of each other; only the facing
-        // turns to track the target.
-        let (rx, ry) = (drift.cos(), drift.sin());
-        let (ux, uy) = aim.unwrap_or((rx, ry));
-        // How much of the last shot is still "kicking" (1 at the shot, 0 by ready).
-        let kick = if def.cooldown > 0.0 {
-            (weapon.cd / def.cooldown).clamp(0.0, 1.0).powi(3)
-        } else {
-            0.0
-        };
-        let (radius, rot) = if is_melee(weapon.id) {
-            let wobble = (time * 9.0 + index as f32 * 1.9).sin() * 7.0;
-            (base_r + kick * 13.0, uy.atan2(ux).to_degrees() + wobble)
-        } else {
-            let scan = if aim.is_some() { 0.0 } else { (time * 1.8 + index as f32).sin() * 10.0 };
-            (base_r - kick * 7.0, uy.atan2(ux).to_degrees() + scan)
-        };
-        hovers[placed] = Hover {
-            id: weapon.id,
-            x: px + rx * radius,
-            y: py + ry * radius,
-            rot,
-            size,
-            glow: 0.10 + 0.22 * kick,
-            dim: jammed,
-        };
-        placed += 1;
-    }
+fn weapon_ring(run: &Run) {
+    let mut hovers = [ring::Hover {
+        id: WeaponId::Hammer,
+        owner: 0,
+        x: 0.0,
+        y: 0.0,
+        rot: 0.0,
+        size: 0.0,
+        glow: 0.0,
+        dim: true,
+    }; ring::MAX_HOVERS];
+    let placed = ring::place(run, None, &mut hovers);
 
     // Soft underglow, batched into one additive pass, then the icons on top.
     let active = &hovers[..placed];

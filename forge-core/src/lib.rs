@@ -8,6 +8,7 @@ pub mod heat;
 pub mod items;
 pub mod meta;
 pub mod rng;
+pub mod ring;
 pub mod save;
 pub mod shop;
 pub mod sim;

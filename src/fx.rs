@@ -156,7 +156,7 @@ impl Fx {
 
     pub fn on_event(&mut self, event: &Event, px: f32, py: f32) {
         match *event {
-            Event::Shoot(_) => self.burst(px, py, 1, 130.0, 0.12, 2.0, rgb(0xFFE08A), true),
+            Event::Shoot { x, y, .. } => self.burst(x, y, 2, 150.0, 0.14, 2.6, rgb(0xFFE08A), true),
             Event::Slam { x, y, radius } => {
                 self.rings.push(Ring {
                     x,
