@@ -39,16 +39,13 @@ pub struct AnimDef {
     pub frames: &'static [Frame],
 }
 
+
 /// Apprentice — frames: idle, left step, right step, blink, dazed, overdrive.
 static ANIM_PLAYER_APPRENTICE: AnimDef = AnimDef {
     n: 32,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B,
-                0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55,
-                0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-            ],
+            palette: &[0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B, 0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A],
             rows: &[
                 ".........011110..011110.........",
                 ".......2211333122113311222......",
@@ -85,11 +82,7 @@ static ANIM_PLAYER_APPRENTICE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B,
-                0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55,
-                0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFFF3B0, 0xFF8A2E,
-            ],
+            palette: &[0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B, 0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFFF3B0, 0xFF8A2E],
             rows: &[
                 ".........011110..011110.........",
                 ".......2211333122113311222......",
@@ -126,11 +119,7 @@ static ANIM_PLAYER_APPRENTICE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B,
-                0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55,
-                0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-            ],
+            palette: &[0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B, 0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A],
             rows: &[
                 ".........011110..011110.........",
                 ".......2211333122113311222......",
@@ -167,11 +156,7 @@ static ANIM_PLAYER_APPRENTICE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B,
-                0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xC98B55, 0xFF8FA3,
-                0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFC24A, 0xFFF3B0,
-            ],
+            palette: &[0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B, 0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xC98B55, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFC24A, 0xFFF3B0],
             rows: &[
                 ".........011110..011110.........",
                 ".......2211333122113311222......",
@@ -208,11 +193,7 @@ static ANIM_PLAYER_APPRENTICE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B,
-                0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0x9BE7FF, 0xFFF7E2, 0xD9A678, 0xFFFFFF,
-                0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-            ],
+            palette: &[0x281512, 0x4E2F1C, 0x8A5A3A, 0x8F5B34, 0xFF9A47, 0x1F7F96, 0x55D4EC, 0xE8702B, 0xB0451B, 0xC9F7FF, 0xF2C48A, 0xFFE9C6, 0x9BE7FF, 0xFFF7E2, 0xD9A678, 0xFFFFFF, 0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A],
             rows: &[
                 ".........011110..011110.........",
                 ".......2211333122113311222......",
@@ -249,11 +230,7 @@ static ANIM_PLAYER_APPRENTICE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x4E2F1C, 0xFFF3A8, 0x8A5A3A, 0x8F5B34, 0x1F7F96, 0x55D4EC, 0xFFFFFF,
-                0xC9F7FF, 0xF2C48A, 0xE8702B, 0xFF9A47, 0xB0451B, 0xFFE9C6, 0xFFF7E2, 0xD9A678,
-                0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xFFD9A8, 0xC9501F, 0xFFF3B0, 0xFF8A2E,
-            ],
+            palette: &[0x281512, 0x4E2F1C, 0xFFF3A8, 0x8A5A3A, 0x8F5B34, 0x1F7F96, 0x55D4EC, 0xFFFFFF, 0xC9F7FF, 0xF2C48A, 0xE8702B, 0xFF9A47, 0xB0451B, 0xFFE9C6, 0xFFF7E2, 0xD9A678, 0xC98B55, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xFFD9A8, 0xC9501F, 0xFFF3B0, 0xFF8A2E],
             rows: &[
                 ".........011110..011110..2......",
                 ".......33114441331144113322.....",
@@ -297,11 +274,7 @@ static ANIM_PLAYER_RIGGER: AnimDef = AnimDef {
     n: 32,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472,
-                0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9,
-                0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-            ],
+            palette: &[0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472, 0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A],
             rows: &[
                 "..........001111111100..........",
                 ".........21133344333112.........",
@@ -338,11 +311,7 @@ static ANIM_PLAYER_RIGGER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472,
-                0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9,
-                0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFFF3B0, 0xFF8A2E,
-            ],
+            palette: &[0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472, 0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFFF3B0, 0xFF8A2E],
             rows: &[
                 "..........001111111100..........",
                 ".........21133344333112.........",
@@ -379,11 +348,7 @@ static ANIM_PLAYER_RIGGER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472,
-                0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9,
-                0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-            ],
+            palette: &[0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472, 0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A],
             rows: &[
                 "..........001111111100..........",
                 ".........21133344333112.........",
@@ -420,11 +385,7 @@ static ANIM_PLAYER_RIGGER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472,
-                0xFFF3A8, 0x3E556E, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A,
-                0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFC24A, 0xFFF3B0,
-            ],
+            palette: &[0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472, 0xFFF3A8, 0x3E556E, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFC24A, 0xFFF3B0],
             rows: &[
                 "..........001111111100..........",
                 ".........21133344333112.........",
@@ -461,12 +422,7 @@ static ANIM_PLAYER_RIGGER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472,
-                0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0x9BE7FF, 0xFFF3DC, 0xF2DFC0,
-                0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0,
-                0xFFC24A,
-            ],
+            palette: &[0x281512, 0xA86A16, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0x566472, 0xFFF3A8, 0x3E556E, 0xFFFFFF, 0x9FBED8, 0x6F8CA8, 0x9BE7FF, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A],
             rows: &[
                 "..........001111111100..........",
                 ".........21133344333112.........",
@@ -503,11 +459,7 @@ static ANIM_PLAYER_RIGGER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xA86A16, 0xFFF3A8, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D,
-                0xFFFFFF, 0x566472, 0x3E556E, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9,
-                0xC29A7A, 0xFF8FA3, 0xFFD9A8, 0x3A2014, 0xC9501F, 0xFFF3B0, 0xFF8A2E,
-            ],
+            palette: &[0x281512, 0xA86A16, 0xFFF3A8, 0x8A5A3A, 0xE8A22E, 0xFFF0B0, 0xFFC857, 0x2E353D, 0xFFFFFF, 0x566472, 0x3E556E, 0x9FBED8, 0x6F8CA8, 0xFFF3DC, 0xF2DFC0, 0x8B9AA9, 0xC29A7A, 0xFF8FA3, 0xFFD9A8, 0x3A2014, 0xC9501F, 0xFFF3B0, 0xFF8A2E],
             rows: &[
                 "..........001111111100...2......",
                 ".........31144455444113..22.....",
@@ -551,11 +503,7 @@ static ANIM_PLAYER_SPARKY: AnimDef = AnimDef {
     n: 32,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE,
-                0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014,
-                0xC98A1E,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE, 0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC98A1E],
             rows: &[
                 "................00000...........",
                 "........11111111023001111.......",
@@ -592,11 +540,7 @@ static ANIM_PLAYER_SPARKY: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE,
-                0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014,
-                0xC98A1E,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE, 0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC98A1E],
             rows: &[
                 "..........0.....00000...........",
                 "........11211111023001111.......",
@@ -633,11 +577,7 @@ static ANIM_PLAYER_SPARKY: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE,
-                0xF8FFFC, 0xE9FBF5, 0xC98A1E, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F,
-                0x3A2014,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE, 0xF8FFFC, 0xE9FBF5, 0xC98A1E, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014],
             rows: &[
                 "................00000...........",
                 "........11111111023001111.......",
@@ -674,11 +614,7 @@ static ANIM_PLAYER_SPARKY: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE,
-                0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014,
-                0xC98A1E,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE, 0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC98A1E],
             rows: &[
                 "..........0.....00000...........",
                 "........11211111023001111.......",
@@ -715,11 +651,7 @@ static ANIM_PLAYER_SPARKY: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE,
-                0xF8FFFC, 0xE9FBF5, 0x9BE7FF, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F,
-                0x3A2014, 0xC98A1E,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xFFF3A8, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE, 0xF8FFFC, 0xE9FBF5, 0x9BE7FF, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC98A1E],
             rows: &[
                 "................00000...........",
                 "........11111111023001111.......",
@@ -756,11 +688,7 @@ static ANIM_PLAYER_SPARKY: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xFFF3A8, 0x8A5A3A, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE,
-                0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014,
-                0xC98A1E, 0xFFD9A8,
-            ],
+            palette: &[0x281512, 0xFFF3A8, 0x8A5A3A, 0xFFD84A, 0x6FE6DA, 0x156E72, 0xFFFFFF, 0x27B3AE, 0xF8FFFC, 0xE9FBF5, 0x5C6E7A, 0x2F3B45, 0x9FD8CF, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC98A1E, 0xFFD9A8],
             rows: &[
                 "..........0.....00000....1......",
                 "........2212222201300222211.....",
@@ -804,12 +732,7 @@ static ANIM_PLAYER_WELDER: AnimDef = AnimDef {
     n: 32,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0,
-                0x25A6BC, 0x9BF2FF, 0x102E3A, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2,
-                0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-                0xFFC857,
-            ],
+            palette: &[0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0, 0x25A6BC, 0x9BF2FF, 0x102E3A, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2, 0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A, 0xFFC857],
             rows: &[
                 ".......001111111111111110.......",
                 "......23345555555666666332......",
@@ -846,12 +769,7 @@ static ANIM_PLAYER_WELDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0,
-                0x102E3A, 0x25A6BC, 0x9BF2FF, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2,
-                0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0,
-                0xFFC857,
-            ],
+            palette: &[0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0, 0x102E3A, 0x25A6BC, 0x9BF2FF, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2, 0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC857],
             rows: &[
                 ".......001111111111111110.......",
                 "......23345555555666666332......",
@@ -888,12 +806,7 @@ static ANIM_PLAYER_WELDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0,
-                0x25A6BC, 0x9BF2FF, 0x102E3A, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2,
-                0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A,
-                0xFFC857,
-            ],
+            palette: &[0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0, 0x25A6BC, 0x9BF2FF, 0x102E3A, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2, 0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A, 0xFFC857],
             rows: &[
                 ".......001111111111111110.......",
                 "......23345555555666666332......",
@@ -930,11 +843,7 @@ static ANIM_PLAYER_WELDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0,
-                0x102E3A, 0x25A6BC, 0x9BF2FF, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2,
-                0xD5A08E, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFC24A, 0xFFF3B0, 0xFFC857,
-            ],
+            palette: &[0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0, 0x102E3A, 0x25A6BC, 0x9BF2FF, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2, 0xD5A08E, 0xFF8FA3, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFC24A, 0xFFF3B0, 0xFFC857],
             rows: &[
                 ".......001111111111111110.......",
                 "......23345555555666666332......",
@@ -971,12 +880,7 @@ static ANIM_PLAYER_WELDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0,
-                0x1C7C90, 0x4FB8C8, 0x102E3A, 0x9BF2FF, 0x8E2B45, 0xFF8095, 0xD94B60, 0x9BE7FF,
-                0xFFF4E8, 0xFFE4D2, 0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F,
-                0xFF8A2E, 0xFFF3B0, 0xFFC24A, 0xFFC857,
-            ],
+            palette: &[0x281512, 0x3F4A57, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0, 0x1C7C90, 0x4FB8C8, 0x102E3A, 0x9BF2FF, 0x8E2B45, 0xFF8095, 0xD94B60, 0x9BE7FF, 0xFFF4E8, 0xFFE4D2, 0xFFFFFF, 0xD5A08E, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC24A, 0xFFC857],
             rows: &[
                 ".......001111111111111110.......",
                 "......23345555555666666332......",
@@ -1013,12 +917,7 @@ static ANIM_PLAYER_WELDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x3F4A57, 0xFFF3A8, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B,
-                0xFFF0B0, 0x102E3A, 0x25A6BC, 0x9BF2FF, 0xFFFFFF, 0x8E2B45, 0xFF8095, 0xD94B60,
-                0xFFF4E8, 0xFFE4D2, 0xD5A08E, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xFFD9A8, 0xC9501F,
-                0xFF8A2E, 0xFFF3B0, 0xFFC857,
-            ],
+            palette: &[0x281512, 0x3F4A57, 0xFFF3A8, 0x8A5A3A, 0xE8A22E, 0xA86A16, 0xC1CDDA, 0x7C8B9B, 0xFFF0B0, 0x102E3A, 0x25A6BC, 0x9BF2FF, 0xFFFFFF, 0x8E2B45, 0xFF8095, 0xD94B60, 0xFFF4E8, 0xFFE4D2, 0xD5A08E, 0xFF8FA3, 0xFF6F7F, 0x3A2014, 0xFFD9A8, 0xC9501F, 0xFF8A2E, 0xFFF3B0, 0xFFC857],
             rows: &[
                 ".......0011111111111111102......",
                 "......344566666667777774422.....",
@@ -1062,11 +961,7 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
     n: 32,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B,
-                0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014,
-                0xB8431C, 0xFF7A2E, 0xFFF0A8, 0xFFB03B, 0x8F5B34,
-            ],
+            palette: &[0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014, 0xB8431C, 0xFF7A2E, 0xFFF0A8, 0xFFB03B, 0x8F5B34],
             rows: &[
                 ".................000000000111110",
                 "................2333344441511111",
@@ -1103,11 +998,7 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B,
-                0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014,
-                0xB8431C, 0xFFF0A8, 0xFF7A2E, 0xFFB03B,
-            ],
+            palette: &[0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014, 0xB8431C, 0xFFF0A8, 0xFF7A2E, 0xFFB03B],
             rows: &[
                 ".................00000000.000111",
                 "................2333344442511111",
@@ -1144,11 +1035,7 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B,
-                0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014,
-                0xB8431C, 0xFF7A2E, 0xFFF0A8, 0xFFB03B, 0x8F5B34,
-            ],
+            palette: &[0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014, 0xB8431C, 0xFF7A2E, 0xFFF0A8, 0xFFB03B, 0x8F5B34],
             rows: &[
                 ".................000000001111100",
                 "................2333344411511111",
@@ -1185,11 +1072,7 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B,
-                0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014,
-                0xB8431C, 0xFF7A2E, 0xFFB03B, 0xFFF0A8, 0x8F5B34,
-            ],
+            palette: &[0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014, 0xB8431C, 0xFF7A2E, 0xFFB03B, 0xFFF0A8, 0x8F5B34],
             rows: &[
                 ".................00000000111110.",
                 "................2333344411511112",
@@ -1226,11 +1109,7 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B,
-                0x17493C, 0x2E8A68, 0xC98F45, 0x9BE7FF, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3,
-                0x3A2014, 0xB8431C, 0xFF7A2E, 0xFFF0A8, 0xFFB03B, 0x8F5B34,
-            ],
+            palette: &[0x281512, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0xFFFFFF, 0x8A5A24, 0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0x9BE7FF, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014, 0xB8431C, 0xFF7A2E, 0xFFF0A8, 0xFFB03B, 0x8F5B34],
             rows: &[
                 ".................000000000111110",
                 "................2333344441511111",
@@ -1267,11 +1146,7 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xFFF3A8, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0x8A5A24, 0xFFFFFF,
-                0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3,
-                0x3A2014, 0xFFD9A8, 0xB8431C, 0xFFF0A8, 0xFF7A2E, 0xFFB03B,
-            ],
+            palette: &[0x281512, 0xFFF3A8, 0xE4F6EC, 0x8A5A3A, 0xFFE9B0, 0xF2C26E, 0x8A5A24, 0xFFFFFF, 0x62C79B, 0x17493C, 0x2E8A68, 0xC98F45, 0xA8C4A8, 0xF6FFF0, 0xE4F4DC, 0xFF8FA3, 0x3A2014, 0xFFD9A8, 0xB8431C, 0xFFF0A8, 0xFF7A2E, 0xFFB03B],
             rows: &[
                 ".................000000001000222",
                 "................3444455551122222",
@@ -1310,14 +1185,699 @@ static ANIM_PLAYER_STOKER: AnimDef = AnimDef {
     ],
 };
 
+/// Mender — frames: idle, left step, right step, blink, dazed, overdrive.
+static ANIM_PLAYER_MENDER: AnimDef = AnimDef {
+    n: 32,
+    frames: &[
+        Frame {
+            palette: &[0x8A5A3A, 0xF4FFFC, 0xE2F4F0, 0xB8D8D4, 0xE45764, 0xFFF0F0, 0x8F2B38, 0x281512, 0xF8FFFD, 0xE9F8F5, 0xB9D6D2, 0xFFFFFF, 0xB9E6E2, 0xFFB0C0, 0x27565A, 0x63B0B0, 0xFF6F7F, 0x3A2014, 0x9BE7FF, 0xB03A48, 0xFFD4D4, 0xFF8B92, 0x3E8387],
+            rows: &[
+                "................................",
+                ".......0000000000000000000......",
+                "......011111112222222222230.....",
+                ".....01144444455554444444220....",
+                "....0116445555555555554446220...",
+                "...031164455555555555544462230..",
+                "..03221144444444444444446222230.",
+                "..73222288877888999779992222237.",
+                ".077722a997b779999bb77999227777.",
+                "077c77a997bbb77997bb77799977c770",
+                "77ccc7a9977b777997bb7779997ccc77",
+                "777c77a997777779977777799977c777",
+                ".77772a9ddd77b9999777ddd9937777.",
+                "..7eee2ddddd77777777ddddd933337.",
+                ".0eeffeddddd99gggg99ddddd333337.",
+                ".7effff2ddd999gggg999ddd333337..",
+                ".7ecccf2229999hhhh999992333337..",
+                ".7ecccf222222hhhhhh2222233337...",
+                ".7efiff32222hhjjjjhh22222337....",
+                ".7eiiif3333hhjj44jjhh3333337....",
+                ".7eiiif3222hjj4k44jjh22223330...",
+                ".7efiff3222hjhhhhhhjh22223237...",
+                ".7effff3222hj4kkkl4jh22223237...",
+                ".7eeffe3222hjhhhhhhjh3222337....",
+                "..7eee332223hjjlljjh3333237.....",
+                "...7777733333hjjjjh3333337......",
+                ".......7333333hhhh33333337......",
+                "......0em333333333333333330.....",
+                "......7emm33333333333333ee7.....",
+                "......7eeeeee337773333eeee7.....",
+                ".......7eeeeee7...7eeeeee7......",
+                "........777777.....777777.......",
+            ],
+        },
+        Frame {
+            palette: &[0x8A5A3A, 0xF4FFFC, 0xE2F4F0, 0xB8D8D4, 0xE45764, 0xFFF0F0, 0x8F2B38, 0x281512, 0xF8FFFD, 0xE9F8F5, 0xB9D6D2, 0xFFFFFF, 0xB9E6E2, 0xFFB0C0, 0x27565A, 0x63B0B0, 0xFF6F7F, 0x3A2014, 0x9BE7FF, 0xB03A48, 0xFFD4D4, 0x3E8387],
+            rows: &[
+                "................................",
+                ".......0000000000000000000......",
+                "......011111112222222222230.....",
+                ".....01144444455554444444220....",
+                "....0116445555555555554446220...",
+                "...031164455555555555544462230..",
+                "..03221144444444444444446222230.",
+                "..73222288877888999779992222237.",
+                ".077722a997b779999bb77999227777.",
+                "077c77a997bbb77997bb77799977c770",
+                "77ccc7a9977b777997bb7779997ccc77",
+                "777c77a997777779977777799977c777",
+                ".77772a9ddd77b9999777ddd9937777.",
+                "..7eee2ddddd77777777ddddd933337.",
+                ".0eeffeddddd99gggg99ddddd333337.",
+                ".7effff2ddd999gggg999ddd333337..",
+                ".7ecccf2229999hhhh999992333337..",
+                ".7ecicf222222hhhhhh2222233337...",
+                ".7eiiif32222hhjjjjhh22222337....",
+                ".7eiiif3333hhjjjjjjhh3333337....",
+                ".7eiiif3222hjjkk44jjh22223330...",
+                ".7eiiif3222hjhhhhhhjh22223237...",
+                ".7efiff3222hjkkkk44jh22223237...",
+                ".7eeffe3222hjhhhhhhjh3222337....",
+                "..7eee732223hjj444jh3333237.....",
+                "...777.733333hjjjjh3333337......",
+                "......0e333333hhhh33333337......",
+                "......7el333333333333333330.....",
+                "......7eee33333333333333ee7.....",
+                ".......7eeeee377773333eeee7.....",
+                "........777777....7eeeeee7......",
+                "...................777777.......",
+            ],
+        },
+        Frame {
+            palette: &[0x8A5A3A, 0xF4FFFC, 0xE2F4F0, 0xB8D8D4, 0xE45764, 0xFFF0F0, 0x8F2B38, 0x281512, 0xF8FFFD, 0xE9F8F5, 0xB9D6D2, 0xFFFFFF, 0xB9E6E2, 0xFFB0C0, 0x27565A, 0x63B0B0, 0xFF6F7F, 0x3A2014, 0x9BE7FF, 0xB03A48, 0xFFD4D4, 0xFF8B92, 0x3E8387],
+            rows: &[
+                "................................",
+                ".......0000000000000000000......",
+                "......011111112222222222230.....",
+                ".....01144444455554444444220....",
+                "....0116445555555555554446220...",
+                "...031164455555555555544462230..",
+                "..03221144444444444444446222230.",
+                "..73222288877888999779992222237.",
+                ".077722a997b779999bb77999227777.",
+                "077c77a997bbb77997bb77799977c770",
+                "77ccc7a9977b777997bb7779997ccc77",
+                "777c77a997777779977777799977c777",
+                ".77772a9ddd77b9999777ddd9937777.",
+                "..7eee2ddddd77777777ddddd933337.",
+                ".0eeffeddddd99gggg99ddddd333337.",
+                ".7effff2ddd999gggg999ddd333337..",
+                ".7ecccf2229999hhhh999992333337..",
+                ".7ecccf222222hhhhhh2222233337...",
+                ".7efiff32222hhjjjjhh22222337....",
+                ".7eiiif3333hhjj44jjhh33333330...",
+                ".7eiiif3222hjj4k44jjh22223337...",
+                ".7efiff3222hjhhhhhhjh22223237...",
+                ".7effff3222hj4kkkl4jh2222337....",
+                ".7eeffe3222hjhhhhhhjh322237.....",
+                "..7eee332223hjjlljjh3333237.....",
+                "...7777733333hjjjjh3333337......",
+                ".......7333333hhhh333333330.....",
+                "......0em333333333333333337.....",
+                "......7emm33333333333333ee7.....",
+                "......7eeeeee337777333eee7......",
+                ".......7eeeeee7....777777.......",
+                "........777777..................",
+            ],
+        },
+        Frame {
+            palette: &[0x8A5A3A, 0xF4FFFC, 0xE2F4F0, 0xB8D8D4, 0xE45764, 0xFFF0F0, 0x8F2B38, 0x281512, 0xF8FFFD, 0xE9F8F5, 0xB9D6D2, 0xB9E6E2, 0xFFB0C0, 0x27565A, 0x63B0B0, 0x3A2014, 0x9BE7FF, 0xB03A48, 0xFF8B92, 0xFFD4D4, 0x3E8387],
+            rows: &[
+                "................................",
+                ".......0000000000000000000......",
+                "......011111112222222222230.....",
+                ".....01144444455554444444220....",
+                "....0116445555555555554446220...",
+                "...031164455555555555544462230..",
+                "..03221144444444444444446222230.",
+                "..73222288888888999999992222237.",
+                ".077722a99888899999999999227777.",
+                "077b77a999999999999999999977b770",
+                "77bbb7a99997777997777999997bbb77",
+                "777b77a997777777777777799977b777",
+                ".77772a9ccc9997997999ccc9937777.",
+                "..7ddd2ccccc99999999ccccc933337.",
+                ".0ddeedccccc99799979ccccc333337.",
+                ".7deeee2ccc9999777999ccc333337..",
+                ".7dbbbe2229999ffff999992333337..",
+                ".7dbbbe222222ffffff2222233337...",
+                ".7degee32222ffhhhhff22222337....",
+                ".7dggge3333ffhh44hhff3333337....",
+                ".7dggge3222fhh4ij4hhf22223330...",
+                ".7degee3222fhffffffhf22223237...",
+                ".7deeee3222fh4ijjj4hf22223237...",
+                ".7ddeed3222fhffffffhf3222337....",
+                "..7ddd332223fhhiihhf3333237.....",
+                "...7777733333fhhhhf3333337......",
+                ".......7333333ffff33333337......",
+                "......0dk333333333333333330.....",
+                "......7dkk33333333333333dd7.....",
+                "......7dddddd337773333dddd7.....",
+                ".......7dddddd7...7dddddd7......",
+                "........777777.....777777.......",
+            ],
+        },
+        Frame {
+            palette: &[0x8A5A3A, 0xF4FFFC, 0xE2F4F0, 0xB8D8D4, 0xE45764, 0xFFF0F0, 0x8F2B38, 0xFFD4D4, 0x9BE7FF, 0x281512, 0xF8FFFD, 0xE9F8F5, 0xB9D6D2, 0xFFFFFF, 0xB9E6E2, 0xFFB0C0, 0x27565A, 0x63B0B0, 0xFF6F7F, 0x3A2014, 0xB03A48, 0xFF8B92, 0x3E8387],
+            rows: &[
+                "................................",
+                ".......0000000000000000000......",
+                "......011111112222222222230.....",
+                ".....01144444455554444444220....",
+                "....0116445555555555554446220...",
+                "...031164455555555555544462230..",
+                "..03221144444444444444746822230.",
+                "..932222aaaaaaaabbbbbbbb2822239.",
+                ".099922cbb9aaa9bb9bbb9bb8d89999.",
+                "099e99cbbbb9b9bbbb9b9bbb8899e990",
+                "99eee9cbbbbb9bbbbbb9bbbbb89eee99",
+                "999e99cbbbb9b9bbbb9b9bbbbb99e999",
+                ".99992cbfffbbb9bb9bbbfffbb39999.",
+                "..9ggg2fffffbbb99bbbfffffb33339.",
+                ".0gghhgfffffbb9ii9bbfffff333339.",
+                ".9ghhhh2fffbbb9ii9bbbfff333339..",
+                ".9geeeh222bbbbj99jbbbbb2333339..",
+                ".9geeeh222222jjjjjj2222233339...",
+                ".9gh8hh32222jjkkkkjj22222339....",
+                ".9g888h3333jjkk44kkjj3333339....",
+                ".9g888h3222jkk47l4kkj22223330...",
+                ".9gh8hh3222jkjjjjjjkj22223239...",
+                ".9ghhhh3222jk4777l4kj22223239...",
+                ".9gghhg3222jkjjjjjjkj3222339....",
+                "..9ggg332223jk4ll4kj3333239.....",
+                "...9999933333jk44kj3333339......",
+                ".......9333333jjjj33333339......",
+                "......0gm333333333333333330.....",
+                "......9gmm33333333333333gg9.....",
+                "......9gggggg339993333gggg9.....",
+                ".......9gggggg9...9gggggg9......",
+                "........999999.....999999.......",
+            ],
+        },
+        Frame {
+            palette: &[0xFFF3A8, 0x8A5A3A, 0xF4FFFC, 0xE2F4F0, 0xFFFFFF, 0xE45764, 0xFFF0F0, 0x8F2B38, 0xB8D8D4, 0x281512, 0xF8FFFD, 0xE9F8F5, 0xB9D6D2, 0xB9E6E2, 0xFFB0C0, 0x27565A, 0x63B0B0, 0xFF6F7F, 0x3A2014, 0x9BE7FF, 0xFFD9A8, 0xB03A48, 0xFFD4D4, 0x3E8387],
+            rows: &[
+                ".........................0......",
+                ".......11111111111111111100.....",
+                "......0022222233333333330440....",
+                ".....10405555566665555555031....",
+                "....1220556666666666665557331...",
+                "...1822755666666666666555733810.",
+                ".018332255555555555555557333300.",
+                ".0983333aaa99aaabbb99bbb33330040",
+                ".009933cbb9499bbbb4499bbb339904.",
+                "044009cbb944499bb944999bbb99d901",
+                "90ddd9cbb994999bb944999bbb9ddd99",
+                "909d99cbb999999bb999999bbb99d999",
+                ".99993cbeee994bbbb999eeebb89999.",
+                "..9fff3eeeee99999999eeeeeb88889.",
+                ".1ffggfeeeeebbhhhhbbeeeee888889.",
+                ".9fgggg3eeebbbhhhhbbbeee888889..",
+                ".9fdddg333bbbbiiiibbbbb3888889..",
+                ".9fdjdg333333iiiiii3333388889...",
+                ".9kkjjg83333iillllii33333889kk..",
+                ".kkkkjg8888iillllllii888888kkkk.",
+                ".9kkjjg8333illmm55lli3333888kk..",
+                ".9fjjjg8333iliiiiiili33338389...",
+                ".9fgjgg8333ilmmmm55li33338389...",
+                ".9ffggf8333iliiiiiili8333889....",
+                "..9fff983338ill555li8888389.....",
+                "...999.988888illlli8888889......",
+                "......1f888888iiii88888889......",
+                "......9fn888888888888888881.....",
+                "......9fff88888888888888ff9.....",
+                ".......9fffff899998888ffff9.....",
+                "........999999....9ffffff9......",
+                "...................999999.......",
+            ],
+        },
+    ],
+};
+
+/// Sapper — frames: idle, left step, right step, blink, dazed, overdrive.
+static ANIM_PLAYER_SAPPER: AnimDef = AnimDef {
+    n: 32,
+    frames: &[
+        Frame {
+            palette: &[0x281512, 0xF26A20, 0xFFE08A, 0x8A5A3A, 0x987A72, 0x3A2C2C, 0x2A2020, 0xF2C33C, 0x685050, 0xFFF3DC, 0xFFFFFF, 0xF2DFC0, 0x746260, 0xC29A7A, 0xFFB0C0, 0xFF7F52, 0x3A2014, 0xB03A12, 0x4A3C3C],
+            rows: &[
+                "...................0120.........",
+                "........33333333333111133.......",
+                ".......3444445555555115553......",
+                "......340000000000006600053.....",
+                ".....34007007700700070070053....",
+                "....3540700070077007000770853...",
+                "...355800007700700070077008553..",
+                "..3058880000000000000000088850..",
+                ".3000888990a0099bbaa00bb8880003.",
+                "300c0088b0aaa00bb0aa000bb800c003",
+                "00ccc08db00a000bb0aa000bb50ccc00",
+                "000c008db000000bb000000bb500c000",
+                ".000088deee00abbbb000eeeb550000.",
+                "..00588eeeee00000000eeeee55550..",
+                "...0588eeeeebbffffbbeeeee55550..",
+                "...05888eeebbbffffbbbeee555550..",
+                "...0558888bbbbggggbbbbb555550...",
+                "....0588888bbggggggbbb8555550...",
+                ".....05888866666666666885550....",
+                "....3885586c666666666c685550....",
+                "...35845556666666666666585553...",
+                "...05885886666666666666885850...",
+                "...05885886666666666666885850...",
+                "....0585886c666666666c688550....",
+                ".....0558886666666666655850.....",
+                "......0055555ghhhhg5555550......",
+                ".......0555555gggg55555550......",
+                "......36i555555555555555553.....",
+                "......06ii55555555555555660.....",
+                "......066666655000555566660.....",
+                ".......06666660...06666660......",
+                "........000000.....000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xF26A20, 0xFFE08A, 0x8A5A3A, 0x987A72, 0x3A2C2C, 0x2A2020, 0xF2C33C, 0x685050, 0xFFF3DC, 0xFFFFFF, 0xF2DFC0, 0x746260, 0xC29A7A, 0xFFB0C0, 0xFF7F52, 0x3A2014, 0xB03A12, 0x4A3C3C],
+            rows: &[
+                "..................0112020.......",
+                "........33333333330111100.......",
+                ".......3444445555555115553......",
+                "......340000000000006600053.....",
+                ".....34007007700700070070053....",
+                "....3540700070077007000770853...",
+                "...355800007700700070077008553..",
+                "..3058880000000000000000088850..",
+                ".3000888990a0099bbaa00bb8880003.",
+                "300c0088b0aaa00bb0aa000bb800c003",
+                "00ccc08db00a000bb0aa000bb50ccc00",
+                "000c008db000000bb000000bb500c000",
+                ".000088deee00abbbb000eeeb550000.",
+                "..00588eeeee00000000eeeee55550..",
+                "...0588eeeeebbffffbbeeeee55550..",
+                "...05888eeebbbffffbbbeee555550..",
+                "...0558888bbbbggggbbbbb555550...",
+                "....0588888bbggggggbbb8555550...",
+                "....085888866666666666885550....",
+                "...35845586c666666666c685550....",
+                "...05885556666666666666585553...",
+                "...05885886666666666666885850...",
+                "....0585886666666666666885850...",
+                ".....055886c666666666c688550....",
+                "......058886666666666655850.....",
+                ".......055555ghhhhg5555550......",
+                "......36555555gggg55555550......",
+                "......06i555555555555555553.....",
+                "......066655555555555555660.....",
+                ".......06666650000555566660.....",
+                "........000000....06666660......",
+                "...................000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xF26A20, 0xFFE08A, 0x8A5A3A, 0x987A72, 0x3A2C2C, 0x2A2020, 0xF2C33C, 0x685050, 0xFFF3DC, 0xFFFFFF, 0xF2DFC0, 0x746260, 0xC29A7A, 0xFFB0C0, 0xFF7F52, 0x3A2014, 0xB03A12, 0x4A3C3C],
+            rows: &[
+                "...................0120.........",
+                "........33333333333111133.......",
+                ".......3444445555555115553......",
+                "......340000000000006600053.....",
+                ".....34007007700700070070053....",
+                "....3540700070077007000770853...",
+                "...355800007700700070077008553..",
+                "..3058880000000000000000088850..",
+                ".3000888990a0099bbaa00bb8880003.",
+                "300c0088b0aaa00bb0aa000bb800c003",
+                "00ccc08db00a000bb0aa000bb50ccc00",
+                "000c008db000000bb000000bb500c000",
+                ".000088deee00abbbb000eeeb550000.",
+                "..00588eeeee00000000eeeee55550..",
+                "...0588eeeeebbffffbbeeeee55550..",
+                "...05888eeebbbffffbbbeee555550..",
+                "...0558888bbbbggggbbbbb555550...",
+                "....0588888bbggggggbbb8555550...",
+                ".....05888866666666666885550....",
+                "....3585586c666666666c6855553...",
+                "...35845556666666666666585550...",
+                "...05885886666666666666885850...",
+                "...0588588666666666666688550....",
+                "....0585886c666666666c68850.....",
+                ".....0558886666666666655850.....",
+                "......0055555ghhhhg5555550......",
+                ".......0555555gggg555555553.....",
+                "......36i555555555555555550.....",
+                "......06ii55555555555555660.....",
+                "......06666665500005556660......",
+                ".......06666660....000000.......",
+                "........000000..................",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xF26A20, 0xFFE08A, 0x8A5A3A, 0x987A72, 0x3A2C2C, 0x2A2020, 0xF2C33C, 0x685050, 0xFFF3DC, 0xF2DFC0, 0x746260, 0xC29A7A, 0xFFB0C0, 0x3A2014, 0xB03A12, 0x4A3C3C],
+            rows: &[
+                "...................0120.........",
+                "........33333333333111133.......",
+                ".......3444445555555115553......",
+                "......340000000000006600053.....",
+                ".....34007007700700070070053....",
+                "....3540700070077007000770853...",
+                "...355800007700700070077008553..",
+                "..3058880000000000000000088850..",
+                ".300088899999999aaaaaaaa8880003.",
+                "300b0088aa9999aaaaaaaaaaa800b003",
+                "00bbb08caaa0000aa0000aaaa50bbb00",
+                "000b008ca00000000000000aa500b000",
+                ".000088cdddaaa0aa0aaaddda550000.",
+                "..00588dddddaaaaaaaaddddd55550..",
+                "...0588dddddaa0aaa0addddd55550..",
+                "...05888dddaaaa000aaaddd555550..",
+                "...0558888aaaaeeeeaaaaa555550...",
+                "....0588888aaeeeeeeaaa8555550...",
+                ".....05888866666666666885550....",
+                "....3885586b666666666b685550....",
+                "...35845556666666666666585553...",
+                "...05885886666666666666885850...",
+                "...05885886666666666666885850...",
+                "....0585886b666666666b688550....",
+                ".....0558886666666666655850.....",
+                "......0055555effffe5555550......",
+                ".......0555555eeee55555550......",
+                "......36g555555555555555553.....",
+                "......06gg55555555555555660.....",
+                "......066666655000555566660.....",
+                ".......06666660...06666660......",
+                "........000000.....000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xF26A20, 0xFFE08A, 0x8A5A3A, 0x987A72, 0x3A2C2C, 0x2A2020, 0xF2C33C, 0x685050, 0x9BE7FF, 0xFFF3DC, 0xF2DFC0, 0xFFFFFF, 0x746260, 0xC29A7A, 0xFFB0C0, 0xFF6F7F, 0x3A2014, 0xB03A12, 0x4A3C3C],
+            rows: &[
+                "..................0112020.......",
+                "........33333333330111100.......",
+                ".......3444445555555115553......",
+                "......340000000000006600053.....",
+                ".....34007007700700070070053....",
+                "....3540700070077007000770853...",
+                "...355800007700700070077098553..",
+                "..3058880000000000000000098850..",
+                ".3000888aa0aaa0ab0bbb0bb9c90003.",
+                "300d0088bba0a0bbbb0b0bbb9900d003",
+                "00ddd08ebbbb0bbbbbb0bbbbb90ddd00",
+                "000d008ebbb0b0bbbb0b0bbbb500d000",
+                ".000088efffbbb0bb0bbbfffb550000.",
+                "..00588fffffbbb00bbbfffff55550..",
+                "...0588fffffbb0gg0bbfffff55550..",
+                "...05888fffbbb0gg0bbbfff555550..",
+                "...0558888bbbbh00hbbbbb555550...",
+                "....0588888bbhhhhhhbbb8555550...",
+                ".....05888866666666666885550....",
+                "....3885586d666666666d685550....",
+                "...35845556666666666666585553...",
+                "...05885886666666666666885850...",
+                "...05885886666666666666885850...",
+                "....0585886d666666666d688550....",
+                ".....0558886666666666655850.....",
+                "......0055555hi11ih5555550......",
+                ".......0555555hhhh55555550......",
+                "......36j555555555555555553.....",
+                "......06jj55555555555555660.....",
+                "......066666655000555566660.....",
+                ".......06666660...06666660......",
+                "........000000.....000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xF26A20, 0xFFE08A, 0xFFF3A8, 0x8A5A3A, 0x987A72, 0x3A2C2C, 0xFFFFFF, 0x2A2020, 0xF2C33C, 0x685050, 0xFFF3DC, 0xF2DFC0, 0x746260, 0xC29A7A, 0xFFB0C0, 0xFF7F52, 0x3A2014, 0xFFD9A8, 0xB03A12, 0x4A3C3C],
+            rows: &[
+                "..................01120203......",
+                "........4444444444011110033.....",
+                "......3355555666666611663773....",
+                "......373000000000008800034.....",
+                ".....45309009900900090090064....",
+                "....4650900090099009000990a64.3.",
+                ".3.466a0000990090009009900a6633.",
+                ".3406aaa00000000000000000aaa3373",
+                ".3300aaabb0700bbcc7700ccaaa0037.",
+                "377330aac077700cc077000cca00d034",
+                "03ddd0aec007000cc077000cc60ddd00",
+                "030d00aec000000cc000000cc600d000",
+                ".0000aaefff007cccc000fffc660000.",
+                "..006aafffff00000000fffff66660..",
+                "...06aafffffccggggccfffff66660..",
+                "...06aaafffcccggggcccfff666660..",
+                "...066aaaacccchhhhccccc666660...",
+                "....06aaaaacchhhhhhccca666660...",
+                "..ii0a6aaaa88888888888aa6660ii..",
+                ".iiiia566a8d888888888d8a666iiii.",
+                "..ii6aa66688888888888886a666ii..",
+                "...06aa6aa8888888888888aa6a60...",
+                "....06a6aa8888888888888aa6a60...",
+                ".....066aa8d888888888d8aa660....",
+                "......06aaa8888888888866a60.....",
+                ".......066666hjjjjh6666660......",
+                "......48666666hhhh66666660......",
+                "......08k666666666666666664.....",
+                "......088866666666666666880.....",
+                ".......08888860000666688880.....",
+                "........000000....08888880......",
+                "...................000000.......",
+            ],
+        },
+    ],
+};
+
+/// Vulcan — frames: idle, left step, right step, blink, dazed, overdrive.
+static ANIM_PLAYER_VULCAN: AnimDef = AnimDef {
+    n: 32,
+    frames: &[
+        Frame {
+            palette: &[0x281512, 0xFF9A3C, 0x302626, 0x8A5A3A, 0x584744, 0xBE7348, 0x4A2A24, 0x8A4A34, 0xB08A6A, 0xFFF0CE, 0xE4C5A0, 0x3A2018, 0xF26A16, 0xFFF0A0, 0x87726C, 0x3A2014, 0xB8380E, 0xFFB23C],
+            rows: &[
+                ".....0111120........0211110.....",
+                ".....0111120333333330211110.....",
+                "......024445566666666644420.....",
+                ".....36244455577777777444263....",
+                "....3652444555577777774442663...",
+                "...366524445588888887744427663..",
+                "..366675249999aaaaaaaa742776663.",
+                "..06677799999999aaaaaaa87777660.",
+                "..06677790000000000000008777660.",
+                "..0667770bcddcbbbbcddcbb0777660.",
+                "..0667780cddddcbbcddddcb0866660.",
+                "..0667780ccddccbbccddccb0866660.",
+                "..0667780bccccbbbbccccb00866660.",
+                "..066777aeeeeeeeeeeeeee0a666660.",
+                "..066777aaaaaaaaaaaaaaaaa666660.",
+                "..0667777aaaaaaaaaaaaaaa6666660.",
+                "..06667777aaaaffffaaaaa6666660..",
+                "...06677777aaffffffaaa76666660..",
+                "....06677777ffggggff777666660...",
+                "....0766677ffggccggff7776660....",
+                "...36756666fggcdccggf66666663...",
+                "...06776777fgffffffgf77776660...",
+                "...06776777fgcdddhcgf77776760...",
+                "....0676777fgffffffgf6777660....",
+                ".....0667776fgghhggf6666760.....",
+                "......0066666fggggf6666660......",
+                ".......0666666ffff66666660......",
+                "......324666666666666666663.....",
+                "......024466666666666666220.....",
+                "......022222266000666622220.....",
+                ".......02222220...02222220......",
+                "........000000.....000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xFF9A3C, 0x302626, 0x8A5A3A, 0x584744, 0xBE7348, 0x4A2A24, 0x8A4A34, 0xB08A6A, 0xFFF0CE, 0xE4C5A0, 0x3A2018, 0xF26A16, 0xFFF0A0, 0x87726C, 0x3A2014, 0xB8380E],
+            rows: &[
+                ".....0111120........0211110.....",
+                ".....0211220333333330221120.....",
+                "......024445566666666644420.....",
+                ".....36244455577777777444263....",
+                "....3652444555577777774442663...",
+                "...366524445588888887744427663..",
+                "..366675249999aaaaaaaa742776663.",
+                "..06677799999999aaaaaaa87777660.",
+                "..06677790000000000000008777660.",
+                "..0667770bcddcbbbbcddcbb0777660.",
+                "..0667780cddddcbbcddddcb0866660.",
+                "..0667780ccddccbbccddccb0866660.",
+                "..0667780bccccbbbbccccb00866660.",
+                "..066777aeeeeeeeeeeeeee0a666660.",
+                "..066777aaaaaaaaaaaaaaaaa666660.",
+                "..0667777aaaaaaaaaaaaaaa6666660.",
+                "..06667777aaaaffffaaaaa6666660..",
+                "...06677777aaffffffaaa76666660..",
+                "....06677777ffggggff777666660...",
+                "...36766677ffggggggff7776660....",
+                "...06776666fggddccggf66666663...",
+                "...06776777fgffffffgf77776660...",
+                "....0676777fgddddccgf77776760...",
+                ".....066777fgffffffgf6777660....",
+                "......067776fggcccgf6666760.....",
+                ".......066666fggggf6666660......",
+                "......32666666ffff66666660......",
+                "......024666666666666666663.....",
+                "......022266666666666666220.....",
+                ".......02222260000666622220.....",
+                "........000000....02222220......",
+                "...................000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xFF9A3C, 0x302626, 0x8A5A3A, 0x584744, 0xBE7348, 0x4A2A24, 0x8A4A34, 0xB08A6A, 0xFFF0CE, 0xE4C5A0, 0x3A2018, 0xF26A16, 0xFFF0A0, 0x87726C, 0x3A2014, 0xB8380E, 0xFFB23C],
+            rows: &[
+                ".....0111120........0211110.....",
+                ".....0111120333333330211110.....",
+                "......024445566666666644420.....",
+                ".....36244455577777777444263....",
+                "....3652444555577777774442663...",
+                "...366524445588888887744427663..",
+                "..366675249999aaaaaaaa742776663.",
+                "..06677799999999aaaaaaa87777660.",
+                "..06677790000000000000008777660.",
+                "..0667770bcddcbbbbcddcbb0777660.",
+                "..0667780cddddcbbcddddcb0866660.",
+                "..0667780ccddccbbccddccb0866660.",
+                "..0667780bccccbbbbccccb00866660.",
+                "..066777aeeeeeeeeeeeeee0a666660.",
+                "..066777aaaaaaaaaaaaaaaaa666660.",
+                "..0667777aaaaaaaaaaaaaaa6666660.",
+                "..06667777aaaaffffaaaaa6666660..",
+                "...06677777aaffffffaaa76666660..",
+                "....06677777ffggggff777666660...",
+                "....0666677ffggccggff77766660...",
+                "...36756666fggcdccggf66666660...",
+                "...06776777fgffffffgf77776660...",
+                "...06776777fgcdddhcgf7777660....",
+                "....0676777fgffffffgf677760.....",
+                ".....0667776fgghhggf6666760.....",
+                "......0066666fggggf6666660......",
+                ".......0666666ffff666666663.....",
+                "......324666666666666666660.....",
+                "......024466666666666666220.....",
+                "......02222226600006662220......",
+                ".......02222220....000000.......",
+                "........000000..................",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xFF9A3C, 0x302626, 0x8A5A3A, 0x584744, 0xBE7348, 0x4A2A24, 0x8A4A34, 0xB08A6A, 0xFFF0CE, 0xE4C5A0, 0x3A2018, 0xFFF0A0, 0x87726C, 0x3A2014, 0xB8380E, 0xF26A16, 0xFFB23C],
+            rows: &[
+                ".....0111120........0211110.....",
+                ".....0111120333333330211110.....",
+                "......024445566666666644420.....",
+                ".....36244455577777777444263....",
+                "....3652444555577777774442663...",
+                "...366524445588888887744427663..",
+                "..366675249999aaaaaaaa742776663.",
+                "..06677799999999aaaaaaa87777660.",
+                "..06677790000000000000008777660.",
+                "..0667770bbbbbbbbbbbbbbb0777660.",
+                "..0667780bcbbbcbbbcbbbcb0866660.",
+                "..0667780bcccccbbbcccccb0866660.",
+                "..0667780bbbcbbbbbbbcbb00866660.",
+                "..066777adddddddddddddd0a666660.",
+                "..066777aaaaaaaaaaaaaaaaa666660.",
+                "..0667777aaaaaaaaaaaaaaa6666660.",
+                "..06667777aaaaeeeeaaaaa6666660..",
+                "...06677777aaeeeeeeaaa76666660..",
+                "....06677777eeffffee777666660...",
+                "....0766677eeffggffee7776660....",
+                "...36756666effghcgffe66666663...",
+                "...06776777efeeeeeefe77776660...",
+                "...06776777efghcccgfe77776760...",
+                "....0676777efeeeeeefe6777660....",
+                ".....0667776effhhffe6666760.....",
+                "......0066666effffe6666660......",
+                ".......0666666eeee66666660......",
+                "......324666666666666666663.....",
+                "......024466666666666666220.....",
+                "......022222266000666622220.....",
+                ".......02222220...02222220......",
+                "........000000.....000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xFF9A3C, 0x302626, 0x8A5A3A, 0x584744, 0xBE7348, 0x4A2A24, 0x8A4A34, 0xB08A6A, 0xFFF0CE, 0xE4C5A0, 0xFFF0A0, 0x3A2018, 0xF26A16, 0x87726C, 0x3A2014, 0xB8380E, 0xFFB23C],
+            rows: &[
+                ".....0111120........0211110.....",
+                ".....0211220333333330221120.....",
+                "......024445566666666644420.....",
+                ".....36244455577777777444263....",
+                "....3652444555577777774442663...",
+                "...366524445588888887744427663..",
+                "..366675249999aaaaaaaa742776663.",
+                "..06677799999999aaaaaaa87777660.",
+                "..0b677790000000000000008777b60.",
+                "..0667770cdbbdccccdbbdcc0777660.",
+                "..0667780dbbbbdccdbbbbdc0866660.",
+                "..0667780ddbbddccddbbddc0866660.",
+                "..0667780cddddccccddddc00866660.",
+                "..066777aeeeeeeeeeeeeee0a666660.",
+                "..066777aaaaaaaaaaaaaaaaa666660.",
+                "..0667777aaaaaaaaaaaaaaa6666660.",
+                "..06667777aaaaffffaaaaa6666660..",
+                "...06677777aaffffffaaa76666660..",
+                "....06677777ffggggff777666660...",
+                "....0766677ffggddggff7776660....",
+                "...36756666fggdbhdggf66666663...",
+                "...06776777fgffffffgf77776660...",
+                "...06776777fgdbbbhdgf77776760...",
+                "....0676777fgffffffgf6777660....",
+                ".....0667776fgdhhdgf6666760.....",
+                "......0066666fgddgf6666660......",
+                ".......0666666ffff66666660......",
+                "......324666666666666666663.....",
+                "......024466666666666666220.....",
+                "......022222266000666622220.....",
+                ".......02222220...02222220......",
+                "........000000.....000000.......",
+            ],
+        },
+        Frame {
+            palette: &[0x281512, 0xFF9A3C, 0x302626, 0xFFF3A8, 0x8A5A3A, 0x584744, 0xBE7348, 0x4A2A24, 0xFFFFFF, 0x8A4A34, 0xB08A6A, 0xFFF0CE, 0xE4C5A0, 0x3A2018, 0xF26A16, 0xFFF0A0, 0x87726C, 0x3A2014, 0xFFD9A8, 0xB8380E],
+            rows: &[
+                ".....0111120........0211130.....",
+                ".....0211220444444440221133.....",
+                "......3355566777777777553883....",
+                ".....43835566699999999555374....",
+                "....4763555666699999995552774...",
+                "...4776255566aaaaaaa99555297743.",
+                ".347779625bbbbcccccccc952997733.",
+                ".3077999bbbbbbbbccccccca99993383",
+                ".3377999b000000000000000a999738.",
+                "388339990deffeddddeffedd0999773.",
+                ".307799a0effffeddeffffed0a77770.",
+                ".307799a0eeffeeddeeffeed0a77770.",
+                "..07799a0deeeeddddeeeed00a77770.",
+                "..077999cgggggggggggggg0c777770.",
+                "..077999ccccccccccccccccc777770.",
+                "..0779999ccccccccccccccc7777770.",
+                "..07779999cccchhhhccccc7777770..",
+                "...07799999cchhhhhhccc97777770..",
+                "..ii07799999hhjjjjhh99977777ii..",
+                ".iiii977799hhjjjjjjhh999777iiii.",
+                "..ii7997777hjjffeejjh7777777ii..",
+                "...07997999hjhhhhhhjh99997770...",
+                "....0797999hjffffeejh99997970...",
+                ".....077999hjhhhhhhjh7999770....",
+                "......079997hjjeeejh7777970.....",
+                ".......077777hjjjjh7777770......",
+                "......42777777hhhh77777770......",
+                "......025777777777777777774.....",
+                "......022277777777777777220.....",
+                ".......02222270000777722220.....",
+                "........000000....02222220......",
+                "...................000000.......",
+            ],
+        },
+    ],
+};
+
 /// Slag — frames: neutral, beat A, blink, beat B, flare, settle.
 static ANIM_ENEMY_SLAG: AnimDef = AnimDef {
     n: 26,
     frames: &[
         Frame {
-            palette: &[
-                0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92,
-            ],
+            palette: &[0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92],
             rows: &[
                 "..........................",
                 "..........................",
@@ -1348,9 +1908,7 @@ static ANIM_ENEMY_SLAG: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x9C5636, 0xEBB68F, 0xC9805A, 0x4B2718, 0x281512, 0xFFF7E8, 0xFF7F92,
-            ],
+            palette: &[0x8A5A3A, 0x9C5636, 0xEBB68F, 0xC9805A, 0x4B2718, 0x281512, 0xFFF7E8, 0xFF7F92],
             rows: &[
                 "..........................",
                 "..........................",
@@ -1381,9 +1939,7 @@ static ANIM_ENEMY_SLAG: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92,
-            ],
+            palette: &[0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92],
             rows: &[
                 "..........................",
                 "..........................",
@@ -1414,9 +1970,7 @@ static ANIM_ENEMY_SLAG: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92,
-            ],
+            palette: &[0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92],
             rows: &[
                 "..........................",
                 "..........................",
@@ -1447,9 +2001,7 @@ static ANIM_ENEMY_SLAG: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x9C5636, 0xEBB68F, 0xC9805A, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92,
-            ],
+            palette: &[0x8A5A3A, 0x9C5636, 0xEBB68F, 0xC9805A, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92],
             rows: &[
                 "..........................",
                 "..........................",
@@ -1480,9 +2032,7 @@ static ANIM_ENEMY_SLAG: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92,
-            ],
+            palette: &[0x8A5A3A, 0x9C5636, 0xC9805A, 0xEBB68F, 0x281512, 0xFFF7E8, 0x4B2718, 0xFF7F92],
             rows: &[
                 "..........................",
                 "..........................",
@@ -1520,10 +2070,7 @@ static ANIM_ENEMY_CINDER: AnimDef = AnimDef {
     n: 24,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF,
-                0xFFF7E8, 0x7A2D1C, 0xFF7F92,
-            ],
+            palette: &[0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF, 0xFFF7E8, 0x7A2D1C, 0xFF7F92],
             rows: &[
                 "...........010..........",
                 "........2..0132.2.......",
@@ -1552,10 +2099,7 @@ static ANIM_ENEMY_CINDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF,
-                0xFFF7E8, 0xFF7F92, 0x7A2D1C,
-            ],
+            palette: &[0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF, 0xFFF7E8, 0xFF7F92, 0x7A2D1C],
             rows: &[
                 "..........0100..........",
                 "........2.01132.........",
@@ -1584,10 +2128,7 @@ static ANIM_ENEMY_CINDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFF7E8,
-                0x7A2D1C, 0xFF7F92,
-            ],
+            palette: &[0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFF7E8, 0x7A2D1C, 0xFF7F92],
             rows: &[
                 "...........010..........",
                 "........2..0132.2.......",
@@ -1616,10 +2157,7 @@ static ANIM_ENEMY_CINDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF,
-                0xFFF7E8, 0xFF7F92, 0x7A2D1C,
-            ],
+            palette: &[0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF, 0xFFF7E8, 0xFF7F92, 0x7A2D1C],
             rows: &[
                 "...........010..........",
                 "........2..0132.2.......",
@@ -1648,10 +2186,7 @@ static ANIM_ENEMY_CINDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF,
-                0xFFF7E8, 0xFF7F92, 0x7A2D1C,
-            ],
+            palette: &[0x281512, 0xFF9A3C, 0x8A5A3A, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF, 0xFFF7E8, 0xFF7F92, 0x7A2D1C],
             rows: &[
                 "..........0100..........",
                 "........2.01132....2....",
@@ -1680,10 +2215,7 @@ static ANIM_ENEMY_CINDER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xFF9A3C, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF,
-                0xFFF7E8, 0xFF7F92, 0x7A2D1C,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xFF9A3C, 0xFFD166, 0xFFF6C8, 0xF08A45, 0xC9552B, 0xFFFFFF, 0xFFF7E8, 0xFF7F92, 0x7A2D1C],
             rows: &[
                 "............00..........",
                 "...........1231.1.......",
@@ -1719,9 +2251,7 @@ static ANIM_ENEMY_SPARK: AnimDef = AnimDef {
     n: 18,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xF2B33D, 0xFFE27A, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xF2B33D, 0xFFE27A, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3],
             rows: &[
                 ".........0........",
                 "........121.......",
@@ -1744,9 +2274,7 @@ static ANIM_ENEMY_SPARK: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xF2B33D, 0xFFFBD6, 0xFFE27A, 0xFFFFFF, 0xFF8FA3,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xF2B33D, 0xFFFBD6, 0xFFE27A, 0xFFFFFF, 0xFF8FA3],
             rows: &[
                 "..........0.......",
                 "....1....121...1..",
@@ -1792,9 +2320,7 @@ static ANIM_ENEMY_SPARK: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xF2B33D, 0xFFE27A, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xF2B33D, 0xFFE27A, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3],
             rows: &[
                 ".......0..........",
                 "......121....1....",
@@ -1817,9 +2343,7 @@ static ANIM_ENEMY_SPARK: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xF2B33D, 0x8A5A3A, 0xFFE27A, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3,
-            ],
+            palette: &[0x281512, 0xF2B33D, 0x8A5A3A, 0xFFE27A, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3],
             rows: &[
                 ".......010........",
                 ".......0112.......",
@@ -1842,9 +2366,7 @@ static ANIM_ENEMY_SPARK: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0xFFE27A, 0xF2B33D, 0x281512, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3,
-            ],
+            palette: &[0x8A5A3A, 0xFFE27A, 0xF2B33D, 0x281512, 0xFFFBD6, 0xFFFFFF, 0xFF8FA3],
             rows: &[
                 "..................",
                 ".....0....0.......",
@@ -1874,10 +2396,7 @@ static ANIM_ENEMY_BRUTE: AnimDef = AnimDef {
     n: 38,
     frames: &[
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC,
-                0xFFD166, 0xFF7F92, 0x93A6AE, 0x5E6E78, 0xDCE8EC, 0x2E343B,
-            ],
+            palette: &[0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC, 0xFFD166, 0xFF7F92, 0x93A6AE, 0x5E6E78, 0xDCE8EC, 0x2E343B],
             rows: &[
                 "......................................",
                 "......................................",
@@ -1920,10 +2439,7 @@ static ANIM_ENEMY_BRUTE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC,
-                0xFFD166, 0xFF7F92, 0x93A6AE, 0x5E6E78, 0xDCE8EC, 0x2E343B,
-            ],
+            palette: &[0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC, 0xFFD166, 0xFF7F92, 0x93A6AE, 0x5E6E78, 0xDCE8EC, 0x2E343B],
             rows: &[
                 "......................................",
                 "......................................",
@@ -1966,10 +2482,7 @@ static ANIM_ENEMY_BRUTE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFF7A2E, 0xFFF1DC, 0xFFF7E8,
-                0xFFD166, 0xFF7F92, 0x93A6AE, 0x5E6E78, 0xDCE8EC, 0x2E343B,
-            ],
+            palette: &[0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFF7A2E, 0xFFF1DC, 0xFFF7E8, 0xFFD166, 0xFF7F92, 0x93A6AE, 0x5E6E78, 0xDCE8EC, 0x2E343B],
             rows: &[
                 "......................................",
                 "......................................",
@@ -2012,10 +2525,7 @@ static ANIM_ENEMY_BRUTE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC,
-                0xFF7F92, 0x5E6E78, 0x93A6AE, 0xDCE8EC, 0x2E343B,
-            ],
+            palette: &[0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC, 0xFF7F92, 0x5E6E78, 0x93A6AE, 0xDCE8EC, 0x2E343B],
             rows: &[
                 "......................................",
                 "......................................",
@@ -2058,10 +2568,7 @@ static ANIM_ENEMY_BRUTE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFD166, 0xFFF7E8, 0xFF7A2E,
-                0xFFF1DC, 0xFF7F92, 0x5E6E78, 0x93A6AE, 0xDCE8EC, 0x2E343B,
-            ],
+            palette: &[0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFD166, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC, 0xFF7F92, 0x5E6E78, 0x93A6AE, 0xDCE8EC, 0x2E343B],
             rows: &[
                 "......................................",
                 "......................................",
@@ -2104,10 +2611,7 @@ static ANIM_ENEMY_BRUTE: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC,
-                0xFFD166, 0xFF7F92, 0x5E6E78, 0x93A6AE, 0x2E343B, 0xDCE8EC,
-            ],
+            palette: &[0x8A5A3A, 0x8F3A3D, 0xC25E54, 0x4F2026, 0x281512, 0xFFF7E8, 0xFF7A2E, 0xFFF1DC, 0xFFD166, 0xFF7F92, 0x5E6E78, 0x93A6AE, 0x2E343B, 0xDCE8EC],
             rows: &[
                 "......................................",
                 "......................................",
@@ -2157,10 +2661,7 @@ static ANIM_ENEMY_MOLTEN: AnimDef = AnimDef {
     n: 28,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0xFFFFFF, 0x3A120C,
-                0xFFB03B, 0x8F3316, 0xFFFBD6,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0xFFFFFF, 0x3A120C, 0xFFB03B, 0x8F3316, 0xFFFBD6],
             rows: &[
                 "..............0.............",
                 ".............121..1.........",
@@ -2193,10 +2694,7 @@ static ANIM_ENEMY_MOLTEN: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xE0612A, 0x8A5A3A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0xFFFFFF, 0x3A120C,
-                0xFFB03B, 0x8F3316, 0xFFFBD6,
-            ],
+            palette: &[0x281512, 0xE0612A, 0x8A5A3A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0xFFFFFF, 0x3A120C, 0xFFB03B, 0x8F3316, 0xFFFBD6],
             rows: &[
                 "............010.............",
                 ".........2..0112............",
@@ -2229,10 +2727,7 @@ static ANIM_ENEMY_MOLTEN: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0x3A120C, 0xFFB03B,
-                0x8F3316, 0xFFFBD6,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0x3A120C, 0xFFB03B, 0x8F3316, 0xFFFBD6],
             rows: &[
                 "..............0.............",
                 ".............121..1.........",
@@ -2265,10 +2760,7 @@ static ANIM_ENEMY_MOLTEN: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0xFFFFFF, 0x3A120C,
-                0xFFB03B, 0x8F3316, 0xFFFBD6,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0xFFC98A, 0xFFFFFF, 0x3A120C, 0xFFB03B, 0x8F3316, 0xFFFBD6],
             rows: &[
                 "..............0.............",
                 ".............121..1.........",
@@ -2301,10 +2793,7 @@ static ANIM_ENEMY_MOLTEN: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xE0612A, 0x8A5A3A, 0xFF9548, 0xFFE27A, 0xFFFBD6, 0xFFC98A, 0xFFFFFF,
-                0x3A120C, 0xFFB03B, 0x8F3316,
-            ],
+            palette: &[0x281512, 0xE0612A, 0x8A5A3A, 0xFF9548, 0xFFE27A, 0xFFFBD6, 0xFFC98A, 0xFFFFFF, 0x3A120C, 0xFFB03B, 0x8F3316],
             rows: &[
                 "............010.............",
                 ".........2..0112............",
@@ -2337,10 +2826,7 @@ static ANIM_ENEMY_MOLTEN: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0x281512, 0xFFC98A, 0xFFFFFF, 0x3A120C,
-                0xFFB03B, 0x8F3316, 0xFFFBD6,
-            ],
+            palette: &[0x8A5A3A, 0xE0612A, 0xFF9548, 0xFFE27A, 0x281512, 0xFFC98A, 0xFFFFFF, 0x3A120C, 0xFFB03B, 0x8F3316, 0xFFFBD6],
             rows: &[
                 "............................",
                 "..............00............",
@@ -2380,10 +2866,7 @@ static ANIM_ENEMY_SHIELD: AnimDef = AnimDef {
     n: 28,
     frames: &[
         Frame {
-            palette: &[
-                0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0xFFF3B0,
-                0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330,
-            ],
+            palette: &[0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0xFFF3B0, 0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330],
             rows: &[
                 "............................",
                 "...........0.....0..........",
@@ -2416,10 +2899,7 @@ static ANIM_ENEMY_SHIELD: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x303B47, 0x68798A, 0x9FB2C2, 0x281512, 0x1D262E, 0xFFD166, 0xFFF3B0,
-                0xFFFFFF, 0xE6F0F6, 0x34404C, 0xC97B4A, 0x8F5330,
-            ],
+            palette: &[0x8A5A3A, 0x303B47, 0x68798A, 0x9FB2C2, 0x281512, 0x1D262E, 0xFFD166, 0xFFF3B0, 0xFFFFFF, 0xE6F0F6, 0x34404C, 0xC97B4A, 0x8F5330],
             rows: &[
                 "............................",
                 "...........0....0...........",
@@ -2452,10 +2932,7 @@ static ANIM_ENEMY_SHIELD: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0x34404C,
-                0xE6F0F6, 0xC97B4A, 0x8F5330,
-            ],
+            palette: &[0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330],
             rows: &[
                 "............................",
                 "...........0.....0..........",
@@ -2488,10 +2965,7 @@ static ANIM_ENEMY_SHIELD: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0xFFF3B0,
-                0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330,
-            ],
+            palette: &[0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0xFFF3B0, 0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330],
             rows: &[
                 "............................",
                 "............0....0..........",
@@ -2524,10 +2998,7 @@ static ANIM_ENEMY_SHIELD: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x303B47, 0x281512, 0x68798A, 0x9FB2C2, 0xFFF3B0, 0xFFFFFF, 0x1D262E,
-                0xFFD166, 0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330,
-            ],
+            palette: &[0x8A5A3A, 0x303B47, 0x281512, 0x68798A, 0x9FB2C2, 0xFFF3B0, 0xFFFFFF, 0x1D262E, 0xFFD166, 0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330],
             rows: &[
                 "............................",
                 "..........0.....0...........",
@@ -2560,10 +3031,7 @@ static ANIM_ENEMY_SHIELD: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0xFFF3B0,
-                0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330,
-            ],
+            palette: &[0x8A5A3A, 0x303B47, 0x68798A, 0x281512, 0x9FB2C2, 0x1D262E, 0xFFD166, 0xFFF3B0, 0x34404C, 0xE6F0F6, 0xC97B4A, 0x8F5330],
             rows: &[
                 "............................",
                 "............0.....0.........",
@@ -2603,9 +3071,7 @@ static ANIM_ENEMY_SPLITTER: AnimDef = AnimDef {
     n: 28,
     frames: &[
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366,
-            ],
+            palette: &[0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366],
             rows: &[
                 "............................",
                 "............................",
@@ -2638,9 +3104,7 @@ static ANIM_ENEMY_SPLITTER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366,
-            ],
+            palette: &[0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366],
             rows: &[
                 "............................",
                 "............................",
@@ -2673,9 +3137,7 @@ static ANIM_ENEMY_SPLITTER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xB58BE0, 0xE4CAFF, 0xFFFFFF, 0x3F2366,
-            ],
+            palette: &[0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xB58BE0, 0xE4CAFF, 0xFFFFFF, 0x3F2366],
             rows: &[
                 "............................",
                 "............................",
@@ -2708,10 +3170,7 @@ static ANIM_ENEMY_SPLITTER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8454BA, 0xFFD0EC, 0x281512, 0xFF8FCB, 0xFFFFFF, 0xB58BE0, 0xE4CAFF,
-                0x3F2366,
-            ],
+            palette: &[0x8A5A3A, 0x8454BA, 0xFFD0EC, 0x281512, 0xFF8FCB, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366],
             rows: &[
                 "............................",
                 "............................",
@@ -2744,10 +3203,7 @@ static ANIM_ENEMY_SPLITTER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFD0EC, 0xFFFFFF, 0xB58BE0, 0xE4CAFF,
-                0x3F2366,
-            ],
+            palette: &[0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFD0EC, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366],
             rows: &[
                 "............................",
                 "............................",
@@ -2780,9 +3236,7 @@ static ANIM_ENEMY_SPLITTER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366,
-            ],
+            palette: &[0x8A5A3A, 0x8454BA, 0xFF8FCB, 0x281512, 0xFFFFFF, 0xB58BE0, 0xE4CAFF, 0x3F2366],
             rows: &[
                 "............................",
                 "............................",
@@ -2822,10 +3276,7 @@ static ANIM_ENEMY_EMBER: AnimDef = AnimDef {
     n: 26,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0,
-                0xFF9FB0, 0x123F34,
-            ],
+            palette: &[0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0, 0xFF9FB0, 0x123F34],
             rows: &[
                 "...........0100...........",
                 "..........211112..........",
@@ -2856,10 +3307,7 @@ static ANIM_ENEMY_EMBER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0,
-                0xFF9FB0, 0x123F34,
-            ],
+            palette: &[0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0, 0xFF9FB0, 0x123F34],
             rows: &[
                 "...........01000..........",
                 "..........2111112.........",
@@ -2890,10 +3338,7 @@ static ANIM_ENEMY_EMBER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0,
-                0xFF9FB0, 0x123F34,
-            ],
+            palette: &[0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0, 0xFF9FB0, 0x123F34],
             rows: &[
                 "...........0100...........",
                 "..........211112..........",
@@ -2924,10 +3369,7 @@ static ANIM_ENEMY_EMBER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0,
-                0xFF9FB0, 0x123F34,
-            ],
+            palette: &[0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0, 0xFF9FB0, 0x123F34],
             rows: &[
                 "...........0100...........",
                 "..........211112..........",
@@ -2958,10 +3400,7 @@ static ANIM_ENEMY_EMBER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0,
-                0xFF9FB0, 0x123F34,
-            ],
+            palette: &[0x281512, 0x8FF5D2, 0x8A5A3A, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0, 0xFF9FB0, 0x123F34],
             rows: &[
                 "...........01000..........",
                 "..........2111112.........",
@@ -2992,10 +3431,7 @@ static ANIM_ENEMY_EMBER: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0x8FF5D2, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0,
-                0xFF9FB0, 0x123F34,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0x8FF5D2, 0xD0FFEE, 0xFFFFFF, 0x2A8C70, 0x5FD0AC, 0xB8FFE0, 0xFF9FB0, 0x123F34],
             rows: &[
                 "...........0000...........",
                 "..........122221..........",
@@ -3033,10 +3469,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
     n: 56,
     frames: &[
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xB82A18, 0xFF9A3C, 0xFFD166, 0xFF5A24, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xB82A18, 0xFF9A3C, 0xFFD166, 0xFF5A24, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 "........................0...............................",
                 ".................1.....121........1.....................",
@@ -3097,10 +3530,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xB82A18, 0xFFD166, 0xFF5A24, 0xFF9A3C, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xB82A18, 0xFFD166, 0xFF5A24, 0xFF9A3C, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 ".........................0.........0......0.............",
                 "........................121.......121....031............",
@@ -3161,10 +3591,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xB82A18, 0x8A5A3A, 0xFF5A24, 0xFF9A3C, 0xFFD166, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0xB82A18, 0x8A5A3A, 0xFF5A24, 0xFF9A3C, 0xFFD166, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 "..........................010....0......................",
                 ".........................2110...212.....................",
@@ -3225,10 +3652,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xB82A18, 0xFFD166, 0x8A5A3A, 0xFF9A3C, 0xFF5A24, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0xB82A18, 0xFFD166, 0x8A5A3A, 0xFF9A3C, 0xFF5A24, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 ".........................010.........020................",
                 "..................3......010....3....020................",
@@ -3289,10 +3713,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xB82A18, 0xFF5A24, 0xFFD166, 0xFF9A3C, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xB82A18, 0xFF5A24, 0xFFD166, 0xFF9A3C, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 "........................0...............................",
                 "......1..........1.....121........1............1........",
@@ -3353,10 +3774,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0x8A5A3A, 0xB82A18, 0xFF9A3C, 0xFF5A24, 0xFFD166, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0x8A5A3A, 0xB82A18, 0xFF9A3C, 0xFF5A24, 0xFFD166, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 ".........................0.........0....................",
                 "........................121.......121...................",
@@ -3417,10 +3835,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xB82A18, 0x8A5A3A, 0xFFD166, 0xFF9A3C, 0xFF5A24, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0xB82A18, 0x8A5A3A, 0xFFD166, 0xFF9A3C, 0xFF5A24, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 "..........................010....0.......00.............",
                 ".........................2110...212.....2342............",
@@ -3481,10 +3896,7 @@ static ANIM_BOSS: AnimDef = AnimDef {
             ],
         },
         Frame {
-            palette: &[
-                0x281512, 0xB82A18, 0x8A5A3A, 0xFF9A3C, 0xFF5A24, 0xFFD166, 0x8A5A24, 0xC98F45,
-                0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8,
-            ],
+            palette: &[0x281512, 0xB82A18, 0x8A5A3A, 0xFF9A3C, 0xFF5A24, 0xFFD166, 0x8A5A24, 0xC98F45, 0x1C0E0E, 0x8E4A44, 0x5A2C2C, 0xF2C26E, 0x3D2222, 0xFFFFFF, 0x241212, 0xFFF6D8],
             rows: &[
                 ".........................010............................",
                 "..................2......010....2.......................",
@@ -3555,6 +3967,9 @@ pub fn player(character: Character) -> &'static AnimDef {
         Character::Sparky => &ANIM_PLAYER_SPARKY,
         Character::Welder => &ANIM_PLAYER_WELDER,
         Character::Stoker => &ANIM_PLAYER_STOKER,
+        Character::Mender => &ANIM_PLAYER_MENDER,
+        Character::Sapper => &ANIM_PLAYER_SAPPER,
+        Character::Vulcan => &ANIM_PLAYER_VULCAN,
     }
 }
 
@@ -3585,6 +4000,9 @@ pub fn preload() {
         Character::Sparky,
         Character::Welder,
         Character::Stoker,
+        Character::Mender,
+        Character::Sapper,
+        Character::Vulcan,
     ];
     for character in players {
         let _ = anim_texture(player(character), 0);
@@ -3614,22 +4032,11 @@ thread_local! {
 fn rasterise(def: &SpriteDef) -> ffi::Texture2D {
     let n = def.n as i32;
     unsafe {
-        let mut image = ffi::GenImageColor(
-            n,
-            n,
-            Color {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0,
-            },
-        );
+        let mut image = ffi::GenImageColor(n, n, Color { r: 0, g: 0, b: 0, a: 0 });
         let chips: Vec<Color> = def.palette.iter().copied().map(rgb).collect();
         for (y, row) in def.rows.iter().enumerate() {
             for (x, ch) in row.bytes().enumerate() {
-                if ch == b'.' {
-                    continue;
-                }
+                if ch == b'.' { continue; }
                 let idx = if ch.is_ascii_digit() {
                     (ch - b'0') as usize
                 } else {
@@ -3660,27 +4067,12 @@ fn weapon_texture(def: &SpriteDef) -> ffi::Texture2D {
 /// Draws a weapon icon centred on (x, y), turned `degrees` clockwise around
 /// its centre, at the given world diameter.
 pub fn draw_rot(def: &SpriteDef, x: f32, y: f32, diameter: f32, degrees: f32, tint: Color) {
-    if diameter <= 0.0 {
-        return;
-    }
+    if diameter <= 0.0 { return; }
     let tex = weapon_texture(def);
     let n = def.n as f32;
-    let source = Rectangle {
-        x: 0.0,
-        y: 0.0,
-        width: n,
-        height: n,
-    };
-    let dest = Rectangle {
-        x,
-        y,
-        width: diameter,
-        height: diameter,
-    };
-    let origin = Vector2 {
-        x: diameter / 2.0,
-        y: diameter / 2.0,
-    };
+    let source = Rectangle { x: 0.0, y: 0.0, width: n, height: n };
+    let dest = Rectangle { x, y, width: diameter, height: diameter };
+    let origin = Vector2 { x: diameter / 2.0, y: diameter / 2.0 };
     unsafe { ffi::DrawTexturePro(tex, source, dest, origin, degrees, tint) };
 }
 
@@ -3694,22 +4086,11 @@ thread_local! {
 fn rasterise_frame(n: usize, frame: &Frame) -> ffi::Texture2D {
     let n = n as i32;
     unsafe {
-        let mut image = ffi::GenImageColor(
-            n,
-            n,
-            Color {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0,
-            },
-        );
+        let mut image = ffi::GenImageColor(n, n, Color { r: 0, g: 0, b: 0, a: 0 });
         let chips: Vec<Color> = frame.palette.iter().copied().map(rgb).collect();
         for (y, row) in frame.rows.iter().enumerate() {
             for (x, ch) in row.bytes().enumerate() {
-                if ch == b'.' {
-                    continue;
-                }
+                if ch == b'.' { continue; }
                 let idx = if ch.is_ascii_digit() {
                     (ch - b'0') as usize
                 } else {
@@ -3734,21 +4115,11 @@ fn anim_texture(def: &AnimDef, frame: usize) -> ffi::Texture2D {
         let cache = cell.get_or_init(|| RefCell::new(HashMap::new()));
         let key = def as *const AnimDef as usize;
         let mut map = cache.borrow_mut();
-        let strip = map.entry(key).or_insert_with(|| {
-            def.frames
-                .iter()
-                .map(|fr| rasterise_frame(def.n, fr))
-                .collect()
-        });
-        let pick = if strip.is_empty() {
-            0
-        } else {
-            frame % strip.len()
-        };
-        strip
-            .get(pick)
-            .copied()
-            .unwrap_or_else(|| rasterise_frame(def.n, &def.frames[0]))
+        let strip = map
+            .entry(key)
+            .or_insert_with(|| def.frames.iter().map(|fr| rasterise_frame(def.n, fr)).collect());
+        let pick = if strip.is_empty() { 0 } else { frame % strip.len() };
+        strip.get(pick).copied().unwrap_or_else(|| rasterise_frame(def.n, &def.frames[0]))
     })
 }
 
@@ -3766,59 +4137,27 @@ pub fn draw_anim_ex(
     tint: Color,
     flash: f32,
 ) {
-    if diameter <= 0.0 || def.frames.is_empty() {
-        return;
-    }
+    if diameter <= 0.0 || def.frames.is_empty() { return; }
     let tex = anim_texture(def, frame);
     let n = def.n as f32;
     let sy = squash.clamp(0.5, 1.8);
     let sx = 1.0 / sy;
     let (w, h) = (diameter * sx, diameter * sy);
-    let source = Rectangle {
-        x: 0.0,
-        y: 0.0,
-        width: n,
-        height: n,
-    };
+    let source = Rectangle { x: 0.0, y: 0.0, width: n, height: n };
     // raylib draws the destination rectangle centred on its own origin, so
     // `dest.x, dest.y` is the centre of the sprite.
-    let dest = Rectangle {
-        x,
-        y,
-        width: w,
-        height: h,
-    };
-    let origin = Vector2 {
-        x: w / 2.0,
-        y: h / 2.0,
-    };
+    let dest = Rectangle { x, y, width: w, height: h };
+    let origin = Vector2 { x: w / 2.0, y: h / 2.0 };
     unsafe {
         ffi::DrawTexturePro(tex, source, dest, origin, degrees, tint);
         if flash > 0.0 {
             let a = (flash.clamp(0.0, 1.0) * 0.8 * 255.0) as u8;
-            ffi::DrawCircleV(
-                v(x, y),
-                diameter * 0.48,
-                Color {
-                    r: 255,
-                    g: 255,
-                    b: 255,
-                    a,
-                },
-            );
+            ffi::DrawCircleV(v(x, y), diameter * 0.48, Color { r: 255, g: 255, b: 255, a });
         }
     }
 }
 
 /// Draws one animation frame centred on (x, y) at the given world diameter.
-pub fn draw_anim(
-    def: &AnimDef,
-    frame: usize,
-    x: f32,
-    y: f32,
-    diameter: f32,
-    tint: Color,
-    flash: f32,
-) {
+pub fn draw_anim(def: &AnimDef, frame: usize, x: f32, y: f32, diameter: f32, tint: Color, flash: f32) {
     draw_anim_ex(def, frame, x, y, diameter, 0.0, 1.0, tint, flash);
 }

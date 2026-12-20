@@ -19,24 +19,28 @@ Original game: its characters, art, sound and levels are the project's own.
 - **For whom:** every Gizlet OS handheld player; a run is 20 short, crowded
   waves and a final boss, about a quarter of an hour, and can carry on into
   endless waves after the boss. The run is saved between waves.
-- **What is in it:** 14 weapons (six carried at once, hovering around the
-  robot; buying a matching copy merges it up a level) in three sets — Toolbox,
-  Smelter and Heavy — that boost every weapon once two, four or six pieces of
-  the same set are carried; 25 passive items that each help and cost something
+- **What is in it:** 19 weapons (six carried at once, hovering around the
+  robot; buying a matching copy merges it up a level) in four sets — Toolbox,
+  Smelter, Heavy and Lab — that boost every weapon once two, four or six pieces
+  of the same set are carried (Lab adds critical chance); 25 passive items that each help and cost something
   (some boost one weapon tag — melee, ranged or thrown — and some light up a
-  set bonus); 15 stat upgrades (including evasion, lifesteal and luck); five
+  set bonus); 15 stat upgrades (including evasion, lifesteal and luck); eight
   robots that each have their own rule rather than just numbers (Apprentice sees
   five choices on every level-up, Rigger doubles armor, Sparky arcs a critical
   hit to a second slag, Welder doubles the overdrive after a vent, Stoker banks
-  overheat instead of jamming); eight enemies with gold-ringed elites and a boss;
+  overheat instead of jamming, Mender heals on vent, Sapper detonates on kill,
+  Vulcan fires faster when hot); eight enemies with gold-ringed elites and a boss;
   four danger levels D0–D3 with their own best-wave records, more cores, and
-  richer but tougher slag; wave kinds — swarm waves, treasure waves with crates
+  richer but tougher slag; floor hazards seeded per wave — molten pools that
+  scald, conveyor belts that shove robots and slag, and coolant spills that cool
+  the gauge; a daily seed challenge shared by every player on the same day at a
+  fixed danger with a local best-wave record; wave kinds — swarm waves, treasure waves with crates
   and hearts on the floor, elite waves, and the returning boss every ten waves
   in endless; a supply room that sells, recycles a carried weapon for half its
   price, swaps a bought weapon into a full rack, and lets you lock one offer
   across a reroll or wave; hearts from plain slag and crates from elites and the
   boss (a crate gives a missing item, or scrap when you own them all); permanent
-  unlocks kept between runs; five robots, eight slag kinds and the Furnace
+  unlocks kept between runs; eight robots, eight slag kinds and the Furnace
   Heart all drawn as multi-frame pixel animations (six frames a robot with a
   spark-swept overdrive pose, six a slag creature with flare and settle beats,
   eight for the boss), rim-lit outlines and a compact 1280 × 960 foundry floor
@@ -65,7 +69,7 @@ Original game: its characters, art, sound and levels are the project's own.
 
 | Path | Holds |
 |---|---|
-| `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, items, heat, waves, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
+| `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, items, heat, waves, floor hazards, the daily seed challenge, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
 | `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound and the looping workshop tune (both generated in `src/audio.rs`), the opening film in `src/intro.rs`, and the capture mode that renders the Store's screenshots. Cute multi-frame pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
 | `scripts/` | `dev.sh` (the entry point), the device build and the packer. |
 | `store/` | The Store listing: icon, cover, screenshots and the about pages. |

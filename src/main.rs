@@ -101,6 +101,7 @@ fn main() {
 
     let save_file = save_path();
     let mut game = Game::new(lang, seed(), load_save(&save_file));
+    game.set_day(today());
     let mut controls = Controls::new();
     let mut fx = Fx::new();
     let audio_on = unsafe {
@@ -233,6 +234,30 @@ fn seed() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |time| time.as_nanos() as u64)
+}
+
+/// Today as a `YYYYMMDD` code, from the front-end clock. The rules stay pure;
+/// only this file reads the device clock. Falls back to 0 (daily hidden) if
+/// the clock is before the epoch.
+fn today() -> u32 {
+    let Ok(secs) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+        return 0;
+    };
+    let days = secs.as_secs() / 86_400;
+    // Howard Hinnant's civil-from-days, for the proleptic Gregorian calendar.
+    let z = days as i64 + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    if month <= 2 {
+        year += 1;
+    }
+    (year as u32) * 10_000 + (month as u32) * 100 + day as u32
 }
 
 fn save_path() -> PathBuf {

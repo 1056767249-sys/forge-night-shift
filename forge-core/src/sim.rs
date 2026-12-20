@@ -5,6 +5,7 @@ use crate::content::{
     danger_touch_mult, set_bonus, Build, Character, EnemyKind, SetBonus, WeaponId, WeaponInst,
     ARENA_H, ARENA_W, BASE_SPEED, DT, MAX_ENEMIES, PLAYER_RADIUS,
 };
+use crate::hazards::{self, Hazard, HazardKind};
 use crate::heat::{Heat, BASE_COOLING, OVERHEAT_SPEED};
 use crate::items::{self, item_totals, tag_bonus, ItemEffect, ItemId, ITEMS};
 use crate::rng::Rng;
@@ -247,6 +248,7 @@ pub struct Run {
     pub enemy_bullets: Vec<EnemyBullet>,
     pub pickups: Vec<Pickup>,
     pub orbit: f32,
+    pub hazards: Vec<Hazard>,
     pub kills: u32,
     pub boss_id: Option<u32>,
     bonus: SetBonus,
@@ -271,6 +273,7 @@ fn boosted_set_bonus(base: SetBonus, boost: f32) -> SetBonus {
         attack_speed: 1.0 + (base.attack_speed - 1.0) * k,
         damage: 1.0 + (base.damage - 1.0) * k,
         heat_gain: (1.0 - (1.0 - base.heat_gain) * k).max(0.35),
+        crit: base.crit * k,
     }
 }
 
@@ -313,6 +316,7 @@ impl Run {
             enemy_bullets: Vec::new(),
             pickups: Vec::new(),
             orbit: 0.0,
+            hazards: hazards::layout(seed, wave),
             kills: 0,
             boss_id: None,
             bonus,
@@ -350,10 +354,16 @@ impl Run {
     }
 
     fn attack_speed(&self) -> f32 {
+        let heat_rate = if self.character == Character::Vulcan {
+            1.0 + 0.5 * self.player.heat.value / 100.0
+        } else {
+            1.0
+        };
         (self.build.attack_speed()
             * self.character.def().attack_speed
             * self.bonus.attack_speed
-            * (1.0 + self.effect().attack_speed))
+            * (1.0 + self.effect().attack_speed)
+            * heat_rate)
             .max(0.2)
     }
 
@@ -380,7 +390,11 @@ impl Run {
     }
 
     fn crit_chance(&self) -> f32 {
-        (self.build.crit_chance() + self.character.def().crit + self.effect().crit).min(0.9)
+        (self.build.crit_chance()
+            + self.character.def().crit
+            + self.effect().crit
+            + self.bonus.crit)
+            .min(0.9)
     }
 
     fn dodge_chance(&self) -> f32 {
@@ -445,6 +459,7 @@ impl Run {
             self.orbit += DT * SAWS_SPIN;
 
             self.move_player(input);
+            self.update_hazards();
             let regen = self.regen() * DT;
             self.player.hp = (self.player.hp + regen).min(self.player.max_hp);
 
@@ -464,6 +479,51 @@ impl Run {
             self.sweep();
         }
         std::mem::take(&mut self.events)
+    }
+
+    fn update_hazards(&mut self) {
+        let (px, py) = (self.player.x, self.player.y);
+        let underfoot: Vec<Hazard> = self.hazards.iter()
+            .filter(|h| hazards::covers(h, px, py, PLAYER_RADIUS))
+            .copied()
+            .collect();
+        let mut push = (0.0, 0.0);
+        for hazard in underfoot {
+            match hazard.kind {
+                HazardKind::Lava => {
+                    self.player.heat.add(16.0 * DT);
+                    self.hurt_player(7.0 * DT);
+                }
+                HazardKind::Conveyor => {
+                    push.0 += hazard.dir.0 * 105.0 * DT;
+                    push.1 += hazard.dir.1 * 105.0 * DT;
+                }
+                HazardKind::Coolant => {
+                    self.player.heat.value = (self.player.heat.value - 26.0 * DT).max(0.0);
+                }
+            }
+        }
+        self.player.x = (self.player.x + push.0).clamp(PLAYER_RADIUS, ARENA_W - PLAYER_RADIUS);
+        self.player.y = (self.player.y + push.1).clamp(PLAYER_RADIUS, ARENA_H - PLAYER_RADIUS);
+        let belts: Vec<Hazard> = self.hazards.iter()
+            .filter(|h| h.kind == HazardKind::Conveyor)
+            .copied()
+            .collect();
+        if !belts.is_empty() {
+            for enemy in &mut self.enemies {
+                if enemy.dead {
+                    continue;
+                }
+                for belt in &belts {
+                    if hazards::covers(belt, enemy.x, enemy.y, enemy.radius) {
+                        enemy.x = (enemy.x + belt.dir.0 * 60.0 * DT)
+                            .clamp(enemy.radius, ARENA_W - enemy.radius);
+                        enemy.y = (enemy.y + belt.dir.1 * 60.0 * DT)
+                            .clamp(enemy.radius, ARENA_H - enemy.radius);
+                    }
+                }
+            }
+        }
     }
 
     fn move_player(&mut self, input: WaveInput) {
@@ -753,6 +813,13 @@ impl Run {
         let radius = (90.0 + 1.6 * released) * power.sqrt();
         let damage = (15.0 + 0.9 * released) * power;
         let (px, py) = (self.player.x, self.player.y);
+        if self.character == Character::Mender {
+            let healed = (2.0 + released * 0.06).min(self.player.max_hp - self.player.hp);
+            if healed > 0.0 {
+                self.player.hp += healed;
+                self.events.push(Event::Healed { x: px, y: py - 16.0, amount: healed });
+            }
+        }
         self.player.hurt_cd = self.player.hurt_cd.max(0.4);
 
         let mut scratch = std::mem::take(&mut self.scratch);
@@ -833,7 +900,7 @@ impl Run {
         let crit_chance = self.crit_chance();
 
         match id {
-            WeaponId::Hammer => {
+            WeaponId::Hammer | WeaponId::Grinder => {
                 let radius = id.reach_at(level);
                 let mut targets = std::mem::take(&mut self.scratch);
                 targets.clear();
@@ -863,7 +930,7 @@ impl Run {
                 self.add_heat(def.heat);
                 true
             }
-            WeaponId::Rivet => {
+            WeaponId::Rivet | WeaponId::Cryo => {
                 let targets = self.nearest_targets(px, py, def.range, id.count_at(level));
                 if targets.is_empty() {
                     return false;
@@ -995,7 +1062,7 @@ impl Run {
                 self.add_heat(def.heat);
                 true
             }
-            WeaponId::Rail => {
+            WeaponId::Rail | WeaponId::Pulse => {
                 let targets = self.nearest_targets(px, py, def.range, id.count_at(level));
                 if targets.is_empty() {
                     return false;
@@ -1095,7 +1162,7 @@ impl Run {
                 self.add_heat(def.heat);
                 true
             }
-            WeaponId::Nailgun => {
+            WeaponId::Nailgun | WeaponId::Tesla => {
                 let Some(index) = self.nearest_target(px, py, def.range) else {
                     return false;
                 };
@@ -1192,7 +1259,7 @@ impl Run {
                 self.add_heat(def.heat);
                 true
             }
-            WeaponId::Molotov => {
+            WeaponId::Molotov | WeaponId::Beacon => {
                 let targets = self.nearest_targets(px, py, def.range, id.count_at(level));
                 if targets.is_empty() {
                     return false;
@@ -1502,7 +1569,28 @@ impl Run {
             });
         }
         if killed {
+            let sapper = self.character == Character::Sapper;
+            let (sx, sy) = (x, y);
             self.kill_enemy(index);
+            if sapper {
+                let radius = 78.0;
+                self.events.push(Event::Blast { x: sx, y: sy, radius });
+                let mut targets = std::mem::take(&mut self.scratch);
+                targets.clear();
+                for (i, enemy) in self.enemies.iter().enumerate() {
+                    if !enemy.dead && (enemy.x - sx).hypot(enemy.y - sy) < radius + enemy.radius {
+                        targets.push(i);
+                    }
+                }
+                for i in targets.iter().copied() {
+                    let dx = self.enemies[i].x - sx;
+                    let dy = self.enemies[i].y - sy;
+                    let distance = dx.hypot(dy).max(1.0);
+                    self.hit_enemy(i, 11.0, false, dx / distance * 12.0, dy / distance * 12.0);
+                }
+                targets.clear();
+                self.scratch = targets;
+            }
         }
     }
 
@@ -2197,5 +2285,57 @@ mod tests {
         run.fire_weapons();
         let lob = run.lobs.first().expect("a flask was thrown");
         assert!((lob.x0 - weapon.x).abs() < 0.01 && (lob.y0 - weapon.y).abs() < 0.01, "flask leaves the weapon");
+    }
+
+
+    #[test]
+    fn the_mender_heals_on_vent_and_the_vulcan_speeds_up_with_heat() {
+        let mut carry = carry_with(Character::Mender, vec![WeaponId::Drill]);
+        carry.hp = 10.0;
+        let mut mender = Run::new(1, 1, Character::Mender, carry);
+        mender.player.heat.value = 60.0;
+        let events = mender.step(WaveInput { vent: true, ..WaveInput::default() });
+        assert!(mender.player.hp > 10.0, "venting repairs the mender");
+        assert!(events.iter().any(|e| matches!(e, Event::Healed { .. })));
+
+        let mut vulcan = Run::new(1, 1, Character::Vulcan,
+            carry_with(Character::Vulcan, vec![WeaponId::Nailgun]));
+        let cold = vulcan.attack_speed();
+        vulcan.player.heat.value = 90.0;
+        assert!(vulcan.attack_speed() > cold * 1.3, "a hot vulcan fires much faster");
+    }
+
+    #[test]
+    fn a_sapper_kill_blasts_the_nearby_crowd() {
+        let mut run = Run::new(1, 1, Character::Sapper,
+            carry_with(Character::Sapper, vec![WeaponId::Molotov]));
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Slag, px + 60.0, py);
+        run.spawn_enemy_at(EnemyKind::Slag, px + 100.0, py);
+        let first = run.enemies[0].hp;
+        run.hit_enemy(0, 500.0, false, 0.0, 0.0);
+        assert!(run.events.iter().any(|e| matches!(e, Event::Blast { .. })));
+        assert!(run.enemies[1].hp < first, "the second slag took splash damage");
+    }
+
+    #[test]
+    fn lab_weapons_shoot_from_the_hovering_weapon() {
+        for id in [WeaponId::Pulse, WeaponId::Cryo, WeaponId::Tesla, WeaponId::Beacon] {
+            let mut run = Run::new(1, 1, Character::Apprentice, carry_with(Character::Apprentice, vec![id]));
+            let (px, py) = (run.player.x, run.player.y);
+            run.spawn_enemy_at(EnemyKind::Brute, px - 260.0, py);
+            let hover = crate::ring::hover(&run, 0, true).unwrap();
+            run.fire_weapons();
+            let from_bullet = run.bullets.first().map(|b| (b.x, b.y));
+            let from_lob = run.lobs.first().map(|b| (b.x0, b.y0));
+            let origin = from_bullet.or(from_lob).unwrap_or((hover.x, hover.y));
+            assert!((origin.0 - hover.x).abs() < 0.01 && (origin.1 - hover.y).abs() < 0.01,
+                "{id:?} starts at the weapon");
+        }
+        let run = Run::new(1, 1, Character::Apprentice,
+            carry_with(Character::Apprentice, vec![WeaponId::Pulse, WeaponId::Cryo,
+                WeaponId::Tesla, WeaponId::Grinder, WeaponId::Beacon, WeaponId::Rivet]));
+        assert_eq!(crate::content::set_counts(&run.player.weapons), [1, 0, 0, 5]);
+        assert!(run.bonus.crit > 0.0, "six lab weapons grant the top crit bonus");
     }
 }

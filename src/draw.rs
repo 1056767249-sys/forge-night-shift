@@ -11,6 +11,7 @@ use forge_core::content::{
     MAX_WEAPONS, MAX_WEAPON_LEVEL, PLAYER_RADIUS, UNLOCKS, WEAPON_SETS,
 };
 use forge_core::game::{Game, Phase, Pick, TitleItem};
+use forge_core::hazards::{Hazard, HazardKind};
 use forge_core::heat::{HEAT_MAX, VENT_MIN};
 use forge_core::items::{self as item_rules, ItemGlyph};
 use forge_core::ring;
@@ -95,6 +96,9 @@ fn world(game: &Game, fx: &Fx, view: View) {
     unsafe { ffi::BeginMode2D(camera) };
     gfx::clear_lights();
     floor(fx.time);
+    for hazard in &run.hazards {
+        hazard_shape(hazard, fx.time);
+    }
     for pickup in &run.pickups {
         pickup_shape(pickup, fx.time);
     }
@@ -249,6 +253,81 @@ fn floor(time: f32) {
     let pulse = 0.5 + 0.5 * (time * 1.6).sin();
     if !perf::is_low() {
         gfx::light(cx, cy, 180.0, gfx::fade(rgb(0xFF6A2A), 0.06 + 0.05 * pulse));
+    }
+}
+
+/// A floor hazard: molten pools, driven belts and coolant spills. Kept low
+/// contrast so the robot and slag still read on the small handheld panel,
+/// with just a slow pulse of light on the high tier.
+fn hazard_shape(hazard: &Hazard, time: f32) {
+    let (x, y, r) = (hazard.x, hazard.y, hazard.r);
+    match hazard.kind {
+        HazardKind::Lava => {
+            // Dark crust ring, then a molten core with a slow breathing glow.
+            gfx::circle(x, y, r, rgb(0x2A1109));
+            gfx::circle(x, y, r - 7.0, rgb(0x5A2010));
+            gfx::circle(x, y, r - 15.0, rgb(0x8A3212));
+            let pulse = 0.5 + 0.5 * (time * 2.1 + x * 0.02).sin();
+            gfx::circle(x, y, r - 24.0, gfx::mix(rgb(0xB24313), rgb(0xE0662A), pulse));
+            // A few crust cracks, fixed to the hazard so they do not swim.
+            for i in 0..5 {
+                let a = i as f32 * TAU / 5.0 + x * 0.01;
+                let (dx, dy) = (a.cos(), a.sin());
+                gfx::line(
+                    x + dx * (r - 30.0),
+                    y + dy * (r - 30.0),
+                    x + dx * (r - 8.0),
+                    y + dy * (r - 8.0),
+                    3.0,
+                    rgb(0x30160C),
+                );
+            }
+            if !perf::is_low() {
+                gfx::light(x, y, r * 1.15, gfx::fade(rgb(0xFF6A2A), 0.05 + 0.045 * pulse));
+            }
+        }
+        HazardKind::Conveyor => {
+            // Steel oval with an inner lane, then arrow chevrons scroll along
+            // the belt direction to make the push direction unmistakable.
+            gfx::circle(x, y, r, rgb(0x141519));
+            gfx::circle_lines(x, y, r - 2.0, 5.0, rgb(0x4A5058));
+            gfx::circle(x, y, r - 8.0, rgb(0x23262C));
+            let (dx, dy) = hazard.dir;
+            let nx = -dy; // perpendicular, for the width of each chevron
+            let ny = dx;
+            let scroll = (time * 46.0) % 40.0;
+            for slot in -2..=2 {
+                let along = slot as f32 * 40.0 + scroll - r;
+                // Skip chevrons outside the round belt.
+                if along.abs() > r - 18.0 || along < -r + 18.0 {
+                    continue;
+                }
+                let (ax, ay) = (x + dx * along, y + dy * along);
+                let tip = 12.0;
+                let wing = 15.0;
+                let (tx, ty) = (ax + dx * tip, ay + dy * tip);
+                let (l1x, l1y) = (ax - dx * tip + nx * wing, ay - dy * tip + ny * wing);
+                let (l2x, l2y) = (ax - dx * tip - nx * wing, ay - dy * tip - ny * wing);
+                let c = gfx::fade(rgb(0xE0A94A), 0.85);
+                gfx::line(l1x, l1y, tx, ty, 4.0, c);
+                gfx::line(l2x, l2y, tx, ty, 4.0, c);
+            }
+        }
+        HazardKind::Coolant => {
+            // Cool blue-green pool, concentric ripple rings drifting slowly.
+            gfx::circle(x, y, r, rgb(0x0B2226));
+            gfx::circle(x, y, r - 6.0, rgb(0x12383C));
+            let pulse = 0.5 + 0.5 * (time * 1.7 + y * 0.02).sin();
+            gfx::circle(x, y, r - 14.0, gfx::mix(rgb(0x1A5559), rgb(0x2E8A86), pulse));
+            for i in 0..3 {
+                let rr = (r - 22.0) * (0.35 + 0.22 * i as f32) + pulse * 4.0;
+                gfx::circle_lines(x, y, rr, 2.0, gfx::fade(rgb(0x9FE8DF), 0.35));
+            }
+            gfx::poly(x, y, 3, 6.0, -90.0, rgb(0xCFEFEA));
+            if !perf::is_low() {
+                gfx::light(x, y, r * 1.05, gfx::fade(rgb(0x6FE0D6), 0.045 + 0.03 * pulse));
+            }
+        }
     }
 }
 
@@ -979,6 +1058,7 @@ fn title(game: &Game, fx: &Fx) {
         let label = match item {
             TitleItem::Start => tr(lang, Key::MenuStart),
             TitleItem::Continue => tr(lang, Key::MenuContinue),
+            TitleItem::Daily => tr(lang, Key::MenuDaily),
             TitleItem::Unlocks => tr(lang, Key::MenuUnlocks),
         };
         gfx::text(label, W / 2.0, y, 20.0, if selected { rgb(INK) } else { rgb(TEXT) }, Align::Center);
@@ -992,6 +1072,16 @@ fn title(game: &Game, fx: &Fx) {
         game.meta.best_wave
     );
     gfx::text(&line, W / 2.0, 414.0, 15.0, rgb(GOLD), Align::Center);
+    if let Some(_seed) = game.daily_seed() {
+        let daily = format!(
+            "{} {}   {} {}",
+            tr(lang, Key::MenuDaily),
+            forge_core::daily::label(game.daily_day),
+            tr(lang, Key::ResultsDailyBest),
+            game.daily_best()
+        );
+        gfx::text(&daily, W / 2.0, 438.0, 13.0, rgb(STEAM), Align::Center);
+    }
     footer(lang);
 }
 
@@ -1016,21 +1106,37 @@ fn character(game: &Game, fx: &Fx) {
             Align::Center,
         );
     }
-    let best = format!(
-        "{} D{}: {}",
-        tr(lang, Key::HudBest),
-        game.danger,
-        game.meta.best_at(game.danger)
-    );
+    let best = if game.daily_active {
+        format!(
+            "{} {}  {} {}",
+            tr(lang, Key::MenuDaily),
+            forge_core::daily::label(game.daily_day),
+            tr(lang, Key::ResultsDailyBest),
+            game.daily_best()
+        )
+    } else {
+        format!(
+            "{} D{}: {}",
+            tr(lang, Key::HudBest),
+            game.danger,
+            game.meta.best_at(game.danger)
+        )
+    };
     gfx::text(&best, W - 24.0, 55.0, 14.0, rgb(DIM), Align::Right);
 
-    let (w, h) = (190.0, 178.0);
+    // Eight robots now: four columns by two rows of compact cards, so every
+    // crew member fits on the small handheld panel without a third row.
+    let cols = 4;
+    let gap = 8.0;
+    let margin = 16.0;
+    let w = (W - margin * 2.0 - gap * (cols as f32 - 1.0)) / cols as f32;
+    let h = 164.0;
     for (index, id) in CHARACTERS.iter().enumerate() {
         let def = id.def();
-        let col = index % 3;
-        let row = index / 3;
-        let x = 27.0 + col as f32 * 198.0;
-        let y = 84.0 + row as f32 * 182.0;
+        let col = index % cols;
+        let row = index / cols;
+        let x = margin + col as f32 * (w + gap);
+        let y = 84.0 + row as f32 * (h + gap);
         let selected = index == game.cursor.min(CHARACTERS.len().saturating_sub(1));
         let available = game.meta.character_available(*id);
         panel(x, y, w, h);
@@ -1038,11 +1144,11 @@ fn character(game: &Game, fx: &Fx) {
             gfx::rrect_lines(x, y, w, h, 10.0, 3.0, rgb(FLAME));
         }
         if available {
-            gfx::text(tr(lang, def.name), x + w / 2.0, y + 4.0, 19.0, rgb(TEXT), Align::Center);
-            gfx::text_wrapped(tr(lang, def.desc), x + 8.0, y + 26.0, w - 16.0, 11.0, 13.5, rgb(DIM), Align::Center);
+            gfx::text(tr(lang, def.name), x + w / 2.0, y + 3.0, 16.0, rgb(TEXT), Align::Center);
+            gfx::text_wrapped(tr(lang, def.desc), x + 7.0, y + 22.0, w - 14.0, 10.0, 11.5, rgb(DIM), Align::Center);
             // The robot's own rule: its name and what it changes.
-            gfx::text(tr(lang, id.trait_name()), x + w / 2.0, y + 67.0, 12.0, rgb(GOLD), Align::Center);
-            gfx::text_wrapped(tr(lang, id.trait_desc()), x + 8.0, y + 82.0, w - 16.0, 10.0, 12.0, rgb(TEXT), Align::Center);
+            gfx::text(tr(lang, id.trait_name()), x + w / 2.0, y + 63.0, 11.0, rgb(GOLD), Align::Center);
+            gfx::text_wrapped(tr(lang, id.trait_desc()), x + 7.0, y + 76.0, w - 14.0, 9.5, 10.5, rgb(TEXT), Align::Center);
             // The robot itself, standing in the bottom-right corner: it
             // breathes and blinks, and the selected card waddles a step.
             let t = fx.time + index as f32 * 0.83;
@@ -1054,22 +1160,22 @@ fn character(game: &Game, fx: &Fx) {
             } else {
                 0
             };
-            sprites::draw_anim(sprites::player(*id), frame, x + w - 29.0, y + h - 29.0 + bob, 50.0, gfx::rgb(0xFFFFFF), 0.0);
+            sprites::draw_anim(sprites::player(*id), frame, x + w - 25.0, y + h - 24.0 + bob, 42.0, gfx::rgb(0xFFFFFF), 0.0);
             let weapon = def.weapons[0];
-            gfx::rrect(x + 12.0, y + 139.0, 30.0, 30.0, 6.0, rgb(PANEL_HI));
-            weapon_icon(weapon, x + 27.0, y + 154.0, 0.95, rgb(TEXT));
-            gfx::text(tr(lang, weapon.def().name), x + 47.0, y + 141.0, 11.0, rgb(GOLD), Align::Left);
-            let stats = format!("HP {:.0}   x{:.2}", def.hp, def.cooling);
-            gfx::text(&stats, x + 47.0, y + 157.0, 10.0, rgb(DIM), Align::Left);
+            gfx::rrect(x + 8.0, y + h - 38.0, 28.0, 28.0, 6.0, rgb(PANEL_HI));
+            weapon_icon(weapon, x + 22.0, y + h - 24.0, 0.85, rgb(TEXT));
+            gfx::text(tr(lang, weapon.def().name), x + 41.0, y + h - 35.0, 10.0, rgb(GOLD), Align::Left);
+            let stats = format!("HP {:.0}  x{:.2}", def.hp, def.cooling);
+            gfx::text(&stats, x + 41.0, y + h - 20.0, 9.0, rgb(DIM), Align::Left);
         } else {
-            gfx::text(tr(lang, def.name), x + w / 2.0, y + 4.0, 19.0, gfx::fade(rgb(TEXT), 0.45), Align::Center);
+            gfx::text(tr(lang, def.name), x + w / 2.0, y + 3.0, 16.0, gfx::fade(rgb(TEXT), 0.45), Align::Center);
             // A dimmed silhouette of the robot, drifting behind the lock.
             let sway = (fx.time * 2.0 + index as f32 * 0.9).sin() * 1.4;
-            sprites::draw_anim(sprites::player(*id), 0, x + w / 2.0, y + 82.0 + sway, 58.0, gfx::fade(rgb(0x8C7C76), 0.5), 0.0);
-            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 116.0, 19.0, rgb(DIM), Align::Center);
+            sprites::draw_anim(sprites::player(*id), 0, x + w / 2.0, y + 74.0 + sway, 52.0, gfx::fade(rgb(0x8C7C76), 0.5), 0.0);
+            gfx::text(tr(lang, Key::Locked), x + w / 2.0, y + 108.0, 16.0, rgb(DIM), Align::Center);
             let unlock = def.unlock.map_or(0, |unlock| unlock.def().cost);
             let line = format!("{} {}", tr(lang, Key::HudCores), unlock);
-            gfx::text(&line, x + w / 2.0, y + 142.0, 15.0, rgb(GOLD), Align::Center);
+            gfx::text(&line, x + w / 2.0, y + 132.0, 13.0, rgb(GOLD), Align::Center);
         }
     }
     footer_key(lang, Key::HintCharacter);
@@ -1132,25 +1238,25 @@ fn shop(game: &Game, fx: &Fx) {
     gfx::rrect(26.0, 52.0, 120.0 * (carry.hp / max_hp).clamp(0.0, 1.0), 12.0, 3.0, rgb(RED));
     gfx::text_outlined(&hp, 86.0, 51.0, 12.0, rgb(TEXT), rgb(INK), 1.5, Align::Center);
     scrap(carry.materials, 24.0, 70.0, 16.0);
-    // The three gear sets and how many pieces the robot carries.
+    // All four gear sets and how many pieces the robot carries.
     let counts = set_counts(&carry.weapons);
     for (index, set) in WEAPON_SETS.iter().enumerate() {
-        let cx = 164.0 + index as f32 * 72.0;
+        let cx = 154.0 + index as f32 * 60.0;
         let count = counts[set.index()];
         let active = set_tier(count) > 0;
-        gfx::rrect(cx, 46.0, 68.0, 38.0, 7.0, rgb(PANEL));
-        gfx::rrect_lines(cx, 46.0, 68.0, 38.0, 7.0, 1.5, if active { rgb(GOLD) } else { rgb(LINE) });
+        gfx::rrect(cx, 46.0, 56.0, 38.0, 7.0, rgb(PANEL));
+        gfx::rrect_lines(cx, 46.0, 56.0, 38.0, 7.0, 1.5, if active { rgb(GOLD) } else { rgb(LINE) });
         gfx::text(
             tr(lang, set.name()),
-            cx + 34.0,
+            cx + 28.0,
             51.0,
-            12.0,
+            11.0,
             if active { rgb(TEXT) } else { rgb(DIM) },
             Align::Center,
         );
         gfx::text(
             &format!("x{count}"),
-            cx + 34.0,
+            cx + 28.0,
             66.0,
             12.0,
             if active { rgb(GOLD) } else if count > 0 { rgb(TEXT) } else { rgb(DIM) },
@@ -1161,7 +1267,7 @@ fn shop(game: &Game, fx: &Fx) {
         Pick::Sell | Pick::Swap(_) => Some(game.pick_cursor),
         Pick::None => None,
     };
-    weapon_slots(&carry.weapons, 384.0, 48.0, pick_slot);
+    weapon_slots(&carry.weapons, 398.0, 48.0, pick_slot);
 
     let offers = shop.offers.len();
     for (index, offer) in shop.offers.iter().enumerate() {
@@ -1307,17 +1413,37 @@ fn results(game: &Game, fx: &Fx) {
         (tr(lang, Key::ResultsDefeat), rgb(FLAME))
     };
     gfx::text_outlined(title, W / 2.0, 80.0, 26.0, color, rgb(INK), 2.5, Align::Center);
+    let best_label = if results.daily {
+        tr(lang, Key::ResultsDailyBest)
+    } else {
+        tr(lang, Key::ResultsBest)
+    };
     let lines = [
         (tr(lang, Key::ResultsWaves), results.waves.to_string()),
         (tr(lang, Key::ResultsKills), results.kills.to_string()),
         (tr(lang, Key::ResultsCores), format!("+{}", results.cores)),
-        (tr(lang, Key::ResultsBest), results.best.to_string()),
+        (best_label, results.best.to_string()),
         (tr(lang, Key::DangerLabel), format!("D{}", results.danger)),
     ];
     for (index, (label, value)) in lines.iter().enumerate() {
         let y = 136.0 + index as f32 * 36.0;
         gfx::text(label, 196.0, y, 16.0, rgb(DIM), Align::Left);
         gfx::text(value, 444.0, y, 20.0, rgb(TEXT), Align::Right);
+    }
+    if results.daily {
+        let date = if game.daily_day == 0 {
+            String::new()
+        } else {
+            format!("  {}", forge_core::daily::label(game.daily_day))
+        };
+        gfx::text(
+            &format!("{}{date}", tr(lang, Key::ResultsDailyHint)),
+            W / 2.0,
+            302.0,
+            12.0,
+            rgb(STEAM),
+            Align::Center,
+        );
     }
     if results.choice {
         // Past the twentieth wave: keep the night shift going or call it done.

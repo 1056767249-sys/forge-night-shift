@@ -3,7 +3,9 @@
 //! this crate needs no display, no network and no other crate.
 
 pub mod content;
+pub mod daily;
 pub mod game;
+pub mod hazards;
 pub mod heat;
 pub mod items;
 pub mod meta;

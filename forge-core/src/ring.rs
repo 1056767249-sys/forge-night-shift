@@ -28,15 +28,17 @@ pub struct Hover {
 /// Hand tools hug the body; guns and thrown gear sit a little further out.
 pub fn hover_radius(id: WeaponId) -> f32 {
     match id {
-        WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw => 43.0,
+        WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw
+        | WeaponId::Grinder => 43.0,
         WeaponId::Torch | WeaponId::Flamer | WeaponId::Nailgun | WeaponId::Rivet
-        | WeaponId::SteamCannon | WeaponId::ArcWelder => 53.0,
+        | WeaponId::SteamCannon | WeaponId::ArcWelder | WeaponId::Cryo
+        | WeaponId::Tesla | WeaponId::Pulse | WeaponId::Beacon => 53.0,
         WeaponId::Rail | WeaponId::Harpoon | WeaponId::Molotov | WeaponId::Anvil => 61.0,
     }
 }
 
 pub fn is_melee(id: WeaponId) -> bool {
-    matches!(id, WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw)
+    matches!(id, WeaponId::Hammer | WeaponId::Wrench | WeaponId::Drill | WeaponId::Saw | WeaponId::Grinder)
 }
 
 /// Unit direction from (px, py) to the closest live slag within `max_range`.

@@ -83,8 +83,11 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
                 runs: 4,
                 wins: 0,
                 unlocked: [false; 5],
+                daily_day: 20_261_220,
+                daily_best: 7,
                 ..Meta::default()
             };
+            game.set_day(20_261_220);
             (game, fx, 4)
         }
         "character" => {

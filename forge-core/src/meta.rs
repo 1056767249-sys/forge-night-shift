@@ -2,6 +2,7 @@
 //! at each danger level.
 
 use crate::content::{danger_core_mult, Character, UnlockId, WeaponId, MAX_DANGER};
+use crate::daily::Day;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Meta {
@@ -14,6 +15,10 @@ pub struct Meta {
     pub danger: u8,
     /// Best wave reached at each danger level, D0 through D3.
     pub best_by_danger: [u32; 4],
+    /// The day whose `daily_best` belongs to. A different day starts at zero.
+    pub daily_day: Day,
+    /// Best wave reached in the daily seed challenge.
+    pub daily_best: u32,
 }
 
 impl Meta {
@@ -65,6 +70,22 @@ impl Meta {
         let slot = &mut self.best_by_danger[danger as usize];
         *slot = (*slot).max(waves_cleared);
         earned
+    }
+
+    /// Best wave on a given day. A record from another day does not carry over.
+    pub fn daily_best(&self, day: Day) -> u32 {
+        if self.daily_day == day { self.daily_best } else { 0 }
+    }
+
+    /// Books a daily challenge run. Returns true when it beat the old record.
+    pub fn record_daily(&mut self, day: Day, waves: u32) -> bool {
+        let best = self.daily_best(day);
+        let improved = waves > best;
+        if improved {
+            self.daily_day = day;
+            self.daily_best = waves;
+        }
+        improved
     }
 }
 
@@ -135,6 +156,18 @@ mod tests {
         assert_eq!(meta.best_wave, 20);
         assert_eq!(meta.runs, 2);
         assert_eq!(meta.wins, 1);
+    }
+
+    #[test]
+    fn the_daily_record_is_per_day() {
+        let mut meta = Meta::default();
+        assert!(meta.record_daily(20_261_220, 7));
+        assert!(!meta.record_daily(20_261_220, 5), "a worse run does not count");
+        assert_eq!(meta.daily_best(20_261_220), 7);
+        assert_eq!(meta.daily_best(20_261_221), 0, "a new day starts fresh");
+        assert!(meta.record_daily(20_261_221, 9));
+        assert_eq!(meta.daily_best(20_261_221), 9, "the new day keeps its record");
+        assert_eq!(meta.daily_best(20_261_220), 0, "only the latest day is kept");
     }
 
     #[test]

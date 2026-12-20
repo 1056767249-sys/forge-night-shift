@@ -14,8 +14,9 @@ use std::str::FromStr;
 
 /// Version 2 added the three stats and the Stoker unlock. Version 3 adds
 /// danger levels, records per danger, carried items, item offers and a locked
-/// shelf offer. Older saves still load with those columns empty or zero.
-pub const SAVE_VERSION: u32 = 3;
+/// shelf offer. Version 4 adds the daily seed challenge record. Older saves
+/// still load with those columns empty or zero.
+pub const SAVE_VERSION: u32 = 4;
 const HEADER: &str = "forge-night-shift";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +34,8 @@ pub struct RunSave {
     pub locked: Option<Offer>,
     pub rerolls: u32,
     pub repaired: bool,
+    /// True when this run was started from the daily seed challenge.
+    pub daily: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -54,6 +57,8 @@ pub fn encode(data: &SaveData) -> String {
         "best_by_danger={}\n",
         numbers(&data.meta.best_by_danger)
     ));
+    out.push_str(&format!("daily_day={}\n", data.meta.daily_day));
+    out.push_str(&format!("daily_best={}\n", data.meta.daily_best));
     if let Some(run) = &data.run {
         out.push_str("run=1\n");
         out.push_str(&format!("run.seed={}\n", run.seed));
@@ -86,6 +91,7 @@ pub fn encode(data: &SaveData) -> String {
         ));
         out.push_str(&format!("run.rerolls={}\n", run.rerolls));
         out.push_str(&format!("run.repaired={}\n", if run.repaired { 1 } else { 0 }));
+        out.push_str(&format!("run.daily={}\n", if run.daily { 1 } else { 0 }));
     }
     out
 }
@@ -129,6 +135,11 @@ pub fn decode(text: &str) -> Result<SaveData, String> {
     } else {
         [best_wave, 0, 0, 0]
     };
+    let (daily_day, daily_best) = if version >= 4 {
+        (field(&fields, "daily_day")?, field(&fields, "daily_best")?)
+    } else {
+        (0, 0)
+    };
     let meta = Meta {
         cores: field(&fields, "cores")?,
         unlocked,
@@ -137,6 +148,8 @@ pub fn decode(text: &str) -> Result<SaveData, String> {
         wins: field(&fields, "wins")?,
         danger,
         best_by_danger,
+        daily_day,
+        daily_best,
     };
     let run = match fields.get("run") {
         None => None,
@@ -217,6 +230,7 @@ fn decode_run(fields: &HashMap<&str, &str>, version: u32) -> Result<RunSave, Str
         locked,
         rerolls: field(fields, "run.rerolls")?,
         repaired: field::<u32>(fields, "run.repaired")? != 0,
+        daily: if version >= 4 { field::<u32>(fields, "run.daily")? != 0 } else { false },
     })
 }
 
@@ -357,6 +371,8 @@ mod tests {
             wins: 1,
             danger: 2,
             best_by_danger: [12, 5, 9, 2],
+            daily_day: 20_261_220,
+            daily_best: 8,
             ..Meta::default()
         };
         meta.unlocked[UnlockId::Rail as usize] = true;
@@ -408,6 +424,7 @@ mod tests {
                 locked: Some(locked),
                 rerolls: 2,
                 repaired: true,
+                daily: true,
             }),
         }
     }
@@ -418,7 +435,7 @@ mod tests {
         let text = encode(&data);
         assert_eq!(decode(&text).unwrap(), data);
         assert_eq!(encode(&decode(&text).unwrap()), text);
-        assert!(text.contains("forge-night-shift=3"));
+        assert!(text.contains("forge-night-shift=4"));
     }
 
     #[test]

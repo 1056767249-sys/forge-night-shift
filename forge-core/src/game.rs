@@ -6,6 +6,7 @@ use crate::content::{
     Build, Character, Rarity, Stat, UnlockId, WeaponInst, CHARACTERS, LAST_WAVE, MAX_DANGER,
     SPARE_PARTS_SCRAP, STATS, UNLOCKS,
 };
+use crate::daily::{self, Day, DAILY_DANGER};
 use crate::items;
 use crate::meta::Meta;
 use crate::rng::Rng;
@@ -43,6 +44,7 @@ pub enum Phase {
 pub enum TitleItem {
     Start,
     Continue,
+    Daily,
     Unlocks,
 }
 
@@ -72,6 +74,8 @@ pub struct Results {
     pub danger: u8,
     /// True on the prompt after beating wave 20: endless or retire.
     pub choice: bool,
+    /// True when this was a shared-seed daily challenge run.
+    pub daily: bool,
 }
 
 pub struct Game {
@@ -99,6 +103,10 @@ pub struct Game {
     pub locked: Option<Offer>,
     pub pick: Pick,
     pub pick_cursor: usize,
+    /// Today's day code, supplied by the front-end clock. Zero until set.
+    pub daily_day: Day,
+    /// True when the current or pending run is the daily seed challenge.
+    pub daily_active: bool,
 }
 
 impl Game {
@@ -129,7 +137,25 @@ impl Game {
             locked: None,
             pick: Pick::None,
             pick_cursor: 0,
+            daily_day: 0,
+            daily_active: false,
         }
+    }
+
+    /// The front-end hands the rules today's date once at start-up. A valid
+    /// day enables the daily menu entry; an invalid one leaves it hidden.
+    pub fn set_day(&mut self, day: Day) {
+        self.daily_day = if daily::valid(day) { day } else { 0 };
+    }
+
+    /// Seed shared by today's daily challenge, or `None` before a day is set.
+    pub fn daily_seed(&self) -> Option<u64> {
+        if self.daily_day == 0 { None } else { Some(daily::seed_for(self.daily_day)) }
+    }
+
+    /// Today's local best wave in the daily challenge.
+    pub fn daily_best(&self) -> u32 {
+        self.meta.daily_best(self.daily_day)
     }
 
     pub fn save_data(&self) -> SaveData {
@@ -147,6 +173,9 @@ impl Game {
         let mut items = vec![TitleItem::Start];
         if self.saved.is_some() {
             items.push(TitleItem::Continue);
+        }
+        if self.daily_seed().is_some() {
+            items.push(TitleItem::Daily);
         }
         items.push(TitleItem::Unlocks);
         items
@@ -178,13 +207,27 @@ impl Game {
         }
         match items[self.cursor.min(items.len() - 1)] {
             TitleItem::Start => {
+                self.daily_active = false;
                 self.phase = Phase::Character;
                 self.cursor = CHARACTERS
                     .iter()
                     .position(|character| self.meta.character_available(*character))
                     .unwrap_or(0);
             }
-            TitleItem::Continue => self.resume(),
+            TitleItem::Continue => {
+                // A saved daily run must keep its shared seed and danger.
+                self.daily_active = self.resume_is_daily();
+                self.resume();
+            }
+            TitleItem::Daily => {
+                self.daily_active = true;
+                self.danger = DAILY_DANGER;
+                self.phase = Phase::Character;
+                self.cursor = CHARACTERS
+                    .iter()
+                    .position(|character| self.meta.character_available(*character))
+                    .unwrap_or(0);
+            }
             TitleItem::Unlocks => {
                 self.phase = Phase::Unlocks;
                 self.cursor = 0;
@@ -205,12 +248,13 @@ impl Game {
         if intent.back {
             self.phase = Phase::Title;
             self.cursor = 0;
+            self.daily_active = false;
             return;
         }
-        if intent.left {
+        if !self.daily_active && intent.left {
             self.set_danger(self.danger.saturating_sub(1));
         }
-        if intent.right {
+        if !self.daily_active && intent.right {
             self.set_danger((self.danger + 1).min(MAX_DANGER));
         }
         if intent.up {
@@ -235,10 +279,19 @@ impl Game {
         self.endless = false;
         self.locked = None;
         self.pick = Pick::None;
-        self.seed = self
-            .seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
+        if self.daily_active {
+            // Everyone on the same day starts from the exact same seed and
+            // danger, so wave counts are comparable between players.
+            if let Some(seed) = self.daily_seed() {
+                self.seed = seed;
+            }
+            self.danger = DAILY_DANGER;
+        } else {
+            self.seed = self
+                .seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+        }
         self.next_wave = 1;
         self.carry = Some(Carry {
             hp: items::max_hp(&build, &[], def.hp),
@@ -333,6 +386,7 @@ impl Game {
                     best: self.meta.best_at(danger).max(LAST_WAVE),
                     danger,
                     choice: true,
+                    daily: self.daily_active,
                 });
                 self.phase = Phase::Results;
                 self.cursor = 0;
@@ -669,6 +723,11 @@ impl Game {
         self.carry = None;
     }
 
+    /// Whether the run waiting in the save file is a daily challenge.
+    fn resume_is_daily(&self) -> bool {
+        self.saved.as_ref().is_some_and(|saved| saved.daily)
+    }
+
     fn resume(&mut self) {
         let Some(saved) = self.saved.clone() else {
             return;
@@ -681,6 +740,7 @@ impl Game {
         self.endless = saved.next_wave > LAST_WAVE;
         self.locked = saved.locked;
         self.pick = Pick::None;
+        self.daily_active = saved.daily;
         self.carry = Some(Carry {
             hp: saved.hp,
             materials: saved.materials,
@@ -706,14 +766,20 @@ impl Game {
         let danger = danger.min(MAX_DANGER);
         let passed = won || self.endless;
         let cores = self.meta.record_run(waves, passed, danger);
+        let daily = self.daily_active;
+        if daily && self.daily_day != 0 {
+            self.meta.record_daily(self.daily_day, waves);
+        }
+        let best = if daily { self.daily_best() } else { self.meta.best_at(danger) };
         self.results = Some(Results {
             won,
             waves,
             kills: self.kills,
             cores,
-            best: self.meta.best_at(danger),
+            best,
             danger,
             choice: false,
+            daily,
         });
         self.run = None;
         self.carry = None;
@@ -752,6 +818,7 @@ impl Game {
             locked,
             rerolls,
             repaired,
+            daily: self.daily_active,
         });
         self.save_dirty = true;
     }

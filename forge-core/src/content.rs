@@ -113,9 +113,14 @@ pub enum WeaponId {
     ArcWelder,
     Anvil,
     SteamCannon,
+    Pulse,
+    Cryo,
+    Tesla,
+    Grinder,
+    Beacon,
 }
 
-pub const WEAPONS: [WeaponId; 14] = [
+pub const WEAPONS: [WeaponId; 19] = [
     WeaponId::Hammer,
     WeaponId::Rivet,
     WeaponId::Torch,
@@ -130,6 +135,11 @@ pub const WEAPONS: [WeaponId; 14] = [
     WeaponId::ArcWelder,
     WeaponId::Anvil,
     WeaponId::SteamCannon,
+    WeaponId::Pulse,
+    WeaponId::Cryo,
+    WeaponId::Tesla,
+    WeaponId::Grinder,
+    WeaponId::Beacon,
 ];
 
 /// How a weapon delivers its damage; items can favour one way of fighting.
@@ -309,6 +319,61 @@ impl WeaponId {
                 tag: WeaponTag::Ranged,
                 unlock: None,
             },
+            WeaponId::Pulse => WeaponDef {
+                name: Key::WpnPulse,
+                desc: Key::WpnPulseDesc,
+                damage: 6.2,
+                cooldown: 0.5,
+                range: 260.0,
+                heat: 0.8,
+                price: 17,
+                tag: WeaponTag::Ranged,
+                unlock: None,
+            },
+            WeaponId::Cryo => WeaponDef {
+                name: Key::WpnCryo,
+                desc: Key::WpnCryoDesc,
+                damage: 11.0,
+                cooldown: 0.42,
+                range: 340.0,
+                heat: 0.2,
+                price: 20,
+                tag: WeaponTag::Ranged,
+                unlock: None,
+            },
+            WeaponId::Tesla => WeaponDef {
+                name: Key::WpnTesla,
+                desc: Key::WpnTeslaDesc,
+                damage: 13.0,
+                cooldown: 0.7,
+                range: 300.0,
+                heat: 1.2,
+                price: 23,
+                tag: WeaponTag::Ranged,
+                unlock: None,
+            },
+            WeaponId::Grinder => WeaponDef {
+                name: Key::WpnGrinder,
+                desc: Key::WpnGrinderDesc,
+                damage: 7.0,
+                cooldown: 0.24,
+                range: 70.0,
+                heat: 0.4,
+                price: 18,
+                tag: WeaponTag::Melee,
+                unlock: None,
+            },
+            WeaponId::Beacon => WeaponDef {
+                name: Key::WpnBeacon,
+                desc: Key::WpnBeaconDesc,
+                damage: 26.0,
+                cooldown: 1.5,
+                range: 360.0,
+                heat: 2.6,
+                price: 22,
+                tag: WeaponTag::Thrown,
+                unlock: None,
+            },
         }
     }
 
@@ -328,6 +393,11 @@ impl WeaponId {
             WeaponId::ArcWelder => "arcwelder",
             WeaponId::Anvil => "anvil",
             WeaponId::SteamCannon => "steamcannon",
+            WeaponId::Pulse => "pulse",
+            WeaponId::Cryo => "cryo",
+            WeaponId::Tesla => "tesla",
+            WeaponId::Grinder => "grinder",
+            WeaponId::Beacon => "beacon",
         }
     }
 
@@ -355,8 +425,11 @@ impl WeaponId {
             WeaponId::Nailgun => 3 + LEVEL_VALUE[index],
             WeaponId::Harpoon => [1, 1, 2, 2, 2][index],
             WeaponId::Drill | WeaponId::SteamCannon | WeaponId::Anvil => 1,
-            WeaponId::Molotov => [1, 1, 2, 2, 2][index],
-            WeaponId::ArcWelder => 2 + LEVEL_VALUE[index],
+            WeaponId::Molotov | WeaponId::Beacon => [1, 1, 2, 2, 2][index],
+            WeaponId::ArcWelder | WeaponId::Tesla => 2 + LEVEL_VALUE[index],
+            WeaponId::Pulse => LEVEL_COUNT[index],
+            WeaponId::Cryo => 1,
+            WeaponId::Grinder => 2 + LEVEL_VALUE[index],
         }
     }
 
@@ -392,10 +465,11 @@ pub enum WeaponSet {
     Toolbox,
     Smelter,
     Heavy,
+    Lab,
 }
 
-pub const WEAPON_SETS: [WeaponSet; 3] =
-    [WeaponSet::Toolbox, WeaponSet::Smelter, WeaponSet::Heavy];
+pub const WEAPON_SETS: [WeaponSet; 4] =
+    [WeaponSet::Toolbox, WeaponSet::Smelter, WeaponSet::Heavy, WeaponSet::Lab];
 
 impl WeaponSet {
     pub fn name(self) -> Key {
@@ -403,6 +477,7 @@ impl WeaponSet {
             WeaponSet::Toolbox => Key::SetToolbox,
             WeaponSet::Smelter => Key::SetSmelter,
             WeaponSet::Heavy => Key::SetHeavy,
+            WeaponSet::Lab => Key::SetLab,
         }
     }
 
@@ -421,6 +496,8 @@ impl WeaponId {
             WeaponId::Hammer | WeaponId::Anvil | WeaponId::Rail | WeaponId::Harpoon => {
                 WeaponSet::Heavy
             }
+            WeaponId::Pulse | WeaponId::Cryo | WeaponId::Tesla | WeaponId::Grinder
+            | WeaponId::Beacon => WeaponSet::Lab,
         }
     }
 }
@@ -439,8 +516,8 @@ pub fn set_tier(count: u8) -> u8 {
 }
 
 /// How many carried weapons belong to each set, in `WEAPON_SETS` order.
-pub fn set_counts(weapons: &[WeaponInst]) -> [u8; 3] {
-    let mut counts = [0u8; 3];
+pub fn set_counts(weapons: &[WeaponInst]) -> [u8; 4] {
+    let mut counts = [0u8; 4];
     for weapon in weapons {
         counts[weapon.id.set().index()] += 1;
     }
@@ -453,6 +530,8 @@ pub struct SetBonus {
     pub attack_speed: f32,
     pub damage: f32,
     pub heat_gain: f32,
+    /// Extra flat critical chance from a lab set.
+    pub crit: f32,
 }
 
 impl Default for SetBonus {
@@ -461,6 +540,7 @@ impl Default for SetBonus {
             attack_speed: 1.0,
             damage: 1.0,
             heat_gain: 1.0,
+            crit: 0.0,
         }
     }
 }
@@ -473,10 +553,12 @@ pub fn set_bonus(weapons: &[WeaponInst]) -> SetBonus {
     let tool = tier(WeaponSet::Toolbox);
     let smelt = tier(WeaponSet::Smelter);
     let heavy = tier(WeaponSet::Heavy);
+    let lab = tier(WeaponSet::Lab);
     SetBonus {
         attack_speed: 1.0 + [0.0, 0.08, 0.16, 0.26][tool],
         heat_gain: 1.0 - [0.0, 0.08, 0.15, 0.24][smelt],
         damage: 1.0 + [0.0, 0.10, 0.20, 0.34][heavy],
+        crit: [0.0, 0.05, 0.10, 0.18][lab],
     }
 }
 
@@ -863,14 +945,20 @@ pub enum Character {
     Sparky,
     Welder,
     Stoker,
+    Mender,
+    Sapper,
+    Vulcan,
 }
 
-pub const CHARACTERS: [Character; 5] = [
+pub const CHARACTERS: [Character; 8] = [
     Character::Apprentice,
     Character::Rigger,
     Character::Sparky,
     Character::Welder,
     Character::Stoker,
+    Character::Mender,
+    Character::Sapper,
+    Character::Vulcan,
 ];
 
 pub struct CharacterDef {
@@ -961,6 +1049,48 @@ impl Character {
                 heat_mult: 0.72,
                 crit: 0.0,
             },
+            Character::Mender => CharacterDef {
+                name: Key::CharMender,
+                desc: Key::CharMenderDesc,
+                weapons: &[WeaponId::Drill],
+                unlock: None,
+                hp: 36.0,
+                cooling: 1.1,
+                damage_mult: 0.92,
+                attack_speed: 1.0,
+                speed_mult: 1.0,
+                armor: 0.0,
+                heat_mult: 1.0,
+                crit: 0.0,
+            },
+            Character::Sapper => CharacterDef {
+                name: Key::CharSapper,
+                desc: Key::CharSapperDesc,
+                weapons: &[WeaponId::Molotov],
+                unlock: None,
+                hp: 38.0,
+                cooling: 1.0,
+                damage_mult: 1.0,
+                attack_speed: 1.0,
+                speed_mult: 1.02,
+                armor: 0.0,
+                heat_mult: 1.0,
+                crit: 0.0,
+            },
+            Character::Vulcan => CharacterDef {
+                name: Key::CharVulcan,
+                desc: Key::CharVulcanDesc,
+                weapons: &[WeaponId::Nailgun],
+                unlock: None,
+                hp: 34.0,
+                cooling: 0.9,
+                damage_mult: 0.95,
+                attack_speed: 1.0,
+                speed_mult: 1.0,
+                armor: 0.0,
+                heat_mult: 1.15,
+                crit: 0.0,
+            },
         }
     }
 
@@ -972,6 +1102,9 @@ impl Character {
             Character::Sparky => Key::TraitSparky,
             Character::Welder => Key::TraitWelder,
             Character::Stoker => Key::TraitStoker,
+            Character::Mender => Key::TraitMender,
+            Character::Sapper => Key::TraitSapper,
+            Character::Vulcan => Key::TraitVulcan,
         }
     }
 
@@ -982,6 +1115,9 @@ impl Character {
             Character::Sparky => Key::TraitSparkyDesc,
             Character::Welder => Key::TraitWelderDesc,
             Character::Stoker => Key::TraitStokerDesc,
+            Character::Mender => Key::TraitMenderDesc,
+            Character::Sapper => Key::TraitSapperDesc,
+            Character::Vulcan => Key::TraitVulcanDesc,
         }
     }
 
@@ -1000,6 +1136,9 @@ impl Character {
             Character::Sparky => "sparky",
             Character::Welder => "welder",
             Character::Stoker => "stoker",
+            Character::Mender => "mender",
+            Character::Sapper => "sapper",
+            Character::Vulcan => "vulcan",
         }
     }
 
@@ -1018,11 +1157,11 @@ mod tests {
 
     #[test]
     fn every_weapon_belongs_to_exactly_one_set() {
-        let mut counts = [0usize; 3];
+        let mut counts = [0usize; 4];
         for id in WEAPONS {
             counts[id.set().index()] += 1;
         }
-        assert_eq!(counts, [5, 5, 4], "toolbox, smelter and heavy weapons");
+        assert_eq!(counts, [5, 5, 4, 5], "toolbox, smelter, heavy and lab weapons");
     }
 
     #[test]
@@ -1050,7 +1189,7 @@ mod tests {
             WeaponId::Anvil,
         ]));
         assert!(six.damage > 1.3, "six heavy weapons hit much harder");
-        assert_eq!(set_counts(&gear(&[WeaponId::Saw, WeaponId::Drill, WeaponId::Rail])), [2, 0, 1]);
+        assert_eq!(set_counts(&gear(&[WeaponId::Saw, WeaponId::Drill, WeaponId::Rail])), [2, 0, 1, 0]);
         assert_eq!((set_tier(0), set_tier(1), set_tier(2), set_tier(3), set_tier(4), set_tier(6)), (0, 0, 1, 1, 2, 3));
     }
 
@@ -1070,7 +1209,7 @@ mod tests {
     }
 
     #[test]
-    fn the_roster_has_three_free_robots_and_two_to_unlock() {
+    fn the_roster_has_six_free_robots_and_two_to_unlock() {
         let mut codes: Vec<&str> = CHARACTERS.iter().map(|c| c.code()).collect();
         codes.sort();
         codes.dedup();
@@ -1080,7 +1219,7 @@ mod tests {
             .copied()
             .filter(|c| c.def().unlock.is_none())
             .collect();
-        assert_eq!(free.len(), 3);
+        assert_eq!(free.len(), 6);
         for character in CHARACTERS {
             let def = character.def();
             assert!(!def.weapons.is_empty());

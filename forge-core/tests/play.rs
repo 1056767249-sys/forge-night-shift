@@ -494,3 +494,64 @@ fn every_robot_can_start_a_wave_with_its_own_weapon() {
         assert!(run.kills > 0, "{character:?} never melted slag");
     }
 }
+
+#[test]
+fn the_daily_challenge_uses_one_shared_seed_and_tracks_todays_best() {
+    use forge_core::daily::{self, DAILY_DANGER};
+
+    let day = 20_261_220;
+    let mut game = Game::new(Lang::En, 999, None);
+    game.set_day(day);
+
+    // The daily entry is present, and shares its seed with any other device.
+    assert!(game.title_items().contains(&TitleItem::Daily));
+    assert_eq!(game.daily_seed(), Some(daily::seed_for(day)));
+    assert_eq!(game.daily_best(), 0);
+
+    // Pick Daily, then confirm a character: seed and danger are forced.
+    let daily_index = game.title_items().iter().position(|i| *i == TitleItem::Daily).unwrap();
+    for _ in 0..daily_index {
+        game.update(&Intent { down: true, ..Intent::default() });
+    }
+    game.update(&Intent { confirm: true, ..Intent::default() });
+    assert_eq!(game.phase, Phase::Character);
+    assert!(game.daily_active);
+    game.danger = 3; // a daily run refuses to change danger
+    game.update(&Intent { confirm: true, ..Intent::default() });
+    assert_eq!(game.phase, Phase::Wave);
+    assert_eq!(game.danger, DAILY_DANGER);
+    assert_eq!(game.seed, daily::seed_for(day));
+    assert!(game.run.as_ref().is_some_and(|run| run.hazards.len() >= 1));
+
+    // Any other device starting the same day lands on the same floor.
+    let mut twin = Game::new(Lang::En, 12345, None);
+    twin.set_day(day);
+    let twin_index = twin.title_items().iter().position(|i| *i == TitleItem::Daily).unwrap();
+    for _ in 0..twin_index {
+        twin.update(&Intent { down: true, ..Intent::default() });
+    }
+    twin.update(&Intent { confirm: true, ..Intent::default() });
+    twin.update(&Intent { confirm: true, ..Intent::default() });
+    assert_eq!(twin.seed, game.seed);
+    assert_eq!(
+        twin.run.as_ref().map(|run| run.enemies.iter().map(|e| (e.x, e.y)).collect::<Vec<_>>()),
+        game.run.as_ref().map(|run| run.enemies.iter().map(|e| (e.x, e.y)).collect::<Vec<_>>()),
+    );
+
+    // A finished daily run is saved with its flag and books the daily best.
+    let saved = game.save_data();
+    assert!(saved.run.as_ref().is_some_and(|run| run.daily));
+    let text = save::encode(&saved);
+    let reloaded = save::decode(&text).unwrap();
+    assert!(reloaded.run.as_ref().is_some_and(|run| run.daily));
+
+    // Abandon the wave from the pause menu and check the record and results.
+    game.update(&Intent { pause: true, ..Intent::default() });
+    game.update(&Intent { down: true, ..Intent::default() });
+    game.update(&Intent { confirm: true, ..Intent::default() });
+    assert_eq!(game.phase, Phase::Results);
+    let results = game.results.unwrap();
+    assert!(results.daily);
+    assert_eq!(game.daily_best(), results.waves);
+    assert_eq!(results.best, results.waves);
+}
