@@ -48,3 +48,5 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 ## Credits
 
 An original game. Its code, art, sound and text are the project's own: every shape is drawn and every sound, music included, is synthesized by the game itself. The code is MIT licensed, and the packaging scripts are adapted from [gizlet/overeaten](https://github.com/gizlet/overeaten) (MIT).
+
+© 2026 圆教授 · Code licensed under MIT; free to play and open to community contributions.

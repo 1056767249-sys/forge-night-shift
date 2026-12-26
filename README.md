@@ -130,6 +130,9 @@ the robot and left/right picks the danger level D0–D3.
 
 ## Credits and licence
 
+© 2026 圆教授 · 代码采用 MIT 许可，欢迎社区自由游玩与贡献。
+(Code licensed under MIT — free to play and open to community contributions.)
+
 The code is MIT (see `LICENSE`). `scripts/package.sh`, `scripts/pack.py`,
 `scripts/zig-cc` and `build.rs` are adapted from
 [gizlet/overeaten](https://github.com/gizlet/overeaten) (MIT, Copyright (c)
