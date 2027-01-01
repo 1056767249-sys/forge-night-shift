@@ -22,33 +22,49 @@ Original game: its characters, art, sound and levels are the project's own.
 - **What is in it:** 19 weapons (six carried at once, hovering around the
   robot; buying a matching copy merges it up a level) in four sets — Toolbox,
   Smelter, Heavy and Lab — that boost every weapon once two, four or six pieces
-  of the same set are carried (Lab adds critical chance); 25 passive items that each help and cost something
-  (some boost one weapon tag — melee, ranged or thrown — and some light up a
-  set bonus); 15 stat upgrades (including evasion, lifesteal and luck); eight
-  robots that each have their own rule rather than just numbers (Apprentice sees
-  five choices on every level-up, Rigger doubles armor, Sparky arcs a critical
-  hit to a second slag, Welder doubles the overdrive after a vent, Stoker banks
-  overheat instead of jamming, Mender heals on vent, Sapper detonates on kill,
-  Vulcan fires faster when hot); eight enemies with gold-ringed elites and a boss;
-  four danger levels D0–D3 with their own best-wave records, more cores, and
-  richer but tougher slag; floor hazards seeded per wave — molten pools that
-  scald, conveyor belts that shove robots and slag, and coolant spills that cool
-  the gauge; a daily seed challenge shared by every player on the same day at a
-  fixed danger with a local best-wave record; wave kinds — swarm waves, treasure waves with crates
-  and hearts on the floor, elite waves, and the returning boss every ten waves
-  in endless; a supply room that sells, recycles a carried weapon for half its
-  price, swaps a bought weapon into a full rack, and lets you lock one offer
-  across a reroll or wave; hearts from plain slag and crates from elites and the
-  boss (a crate gives a missing item, or scrap when you own them all); permanent
-  unlocks kept between runs; eight robots, eight slag kinds and the Furnace
-  Heart all drawn as multi-frame pixel animations (six frames a robot with a
-  spark-swept overdrive pose, six a slag creature with flare and settle beats,
-  eight for the boss), rim-lit outlines and a compact 1280 × 960 foundry floor
-  drawn through a close 0.92 px-per-unit camera so the robot, slag and
-  hovering weapons read large on the 640 × 480 panel; a short four-panel opening film that slides
-  by before the first wave and can be skipped with any face button; English and
-  Simplified Chinese; synthesized sound
-  effects; and a looping toy-workshop soundtrack that gets faster for the boss.
+  of the same set are carried (Lab adds critical chance). The Lab set brings
+  the pulse rifle, cryo lance, tesla coil, grinder and beacon, each with its
+  own 36×36 HD icon and its own attack effect: steel bolts with warm tails, ice
+  splinters, crackling tesla orbs, rope-trailed harpoons, jagged welding arcs,
+  rail beams, teal pulse beams with travelling rings, white steam billows,
+  orange fire jets, spinning saw blades and a lingering blaze where a flask
+  lands. 28 passive items that each help and cost something (some boost one
+  weapon tag — melee, ranged or thrown — some light up a set bonus; Ember Sack
+  raises burn, Frost Coil deepens the chill, Tinder makes a burning kill erupt
+  and ignite its neighbours); 15 stat upgrades (including evasion, lifesteal
+  and luck); eight robots that each have their own rule rather than just
+  numbers (Apprentice sees five choices on every level-up, Rigger doubles
+  armor, Sparky arcs a critical hit to a second slag, Welder doubles the
+  overdrive after a vent, Stoker banks overheat instead of jamming, Mender heals
+  on vent, Sapper detonates on kill, Vulcan fires faster when hot); fire and
+  frost matter: torch, flamer, flask, beacon, steam cannon and lava pools set
+  slag burning (damage over time, with embers rising off the sprite), cryo
+  bolts, vents and coolant spills chill them (a slow, with ice shards orbiting
+  the sprite), and Tinder turns a burning death into a chain reaction; eight
+  enemies with gold-ringed elites and a boss; four danger levels D0–D3 with
+  their own best-wave records, more cores, and richer but tougher slag; floor
+  hazards seeded per wave — molten pools that scald and burn, conveyor belts
+  that shove robots and slag, and coolant spills that cool the gauge and chill
+  slag; a daily seed challenge shared by every player on the same day at a
+  fixed danger with a local best-wave record; wave kinds — swarm waves,
+  treasure waves with crates and hearts on the floor, elite waves, and the
+  returning boss every ten waves in endless; a supply room that sells, recycles
+  a carried weapon for half its price, swaps a bought weapon into a full rack,
+  and lets you lock one offer across a reroll or wave; hearts from plain slag
+  and crates from elites and the boss (a crate gives a missing item, or scrap
+  when you own them all); permanent unlocks kept between runs; eight robots,
+  eight slag kinds and the Furnace Heart drawn as HD multi-frame pixel
+  animations — every creature is rasterised at the pixel size it is drawn at
+  (48 px robots, 39–66 px slag, a 146 px Furnace Heart) instead of being
+  stretched up, with rim-lit outlines and eight frames each: idle, steps,
+  blink, dazed, spark-swept overdrive, vent burst and hurt wince for the
+  robots; beat, flare, settle, emerge and lunge for the slag; eight beat frames
+  for the boss — all on a compact 1280 × 960 foundry floor drawn through a close
+  0.92 px-per-unit camera so the robot, slag and hovering weapons read large on
+  the 640 × 480 panel; a short four-panel opening film that slides by before
+  the first wave and can be skipped with any face button; English and
+  Simplified Chinese; synthesized sound effects; and a looping toy-workshop
+  soundtrack that gets faster for the boss.
 - **Not in the first version:** achievements, multiplayer, rumble, touch, and
   third-party art.
 - **Target:** Gizlet OS handhelds only (`aarch64-unknown-linux-gnu`, `lite`),
@@ -70,7 +86,7 @@ Original game: its characters, art, sound and levels are the project's own.
 | Path | Holds |
 |---|---|
 | `forge-core/` | Every rule of the game, with no dependency beyond Rust: simulation, weapons, items, heat, waves, floor hazards, the daily seed challenge, upgrades, shop, unlocks, saves, texts. `cargo test` here needs no network and no display. |
-| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound and the looping workshop tune (both generated in `src/audio.rs`), the opening film in `src/intro.rs`, and the capture mode that renders the Store's screenshots. Cute multi-frame pixel sprites live in `src/sprites.rs` and the weapon icons in `src/weapon_art.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
+| `src/` | The front-end: raylib drawing, input through gizlet-device-input, synthesized sound and the looping workshop tune (both generated in `src/audio.rs`), the opening film in `src/intro.rs`, and the capture mode that renders the Store's screenshots. HD multi-frame pixel sprites live in `src/sprites.rs` and the 36×36 weapon icons in `src/weapon_art.rs` (both generated by the Python art scripts in `_design/` at `D://2026-12-15-20-31-08//_design`); the per-weapon attack effects are in `src/fx.rs` and `src/draw.rs`; the static foundry floor and radial glow are baked into cached textures so a frame draws quads instead of many shapes and software gradients. |
 | `scripts/` | `dev.sh` (the entry point), the device build and the packer. |
 | `store/` | The Store listing: icon, cover, screenshots and the about pages. |
 | `gizlet.toml` | What the Store and the devices read. |

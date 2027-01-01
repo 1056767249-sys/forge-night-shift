@@ -32,6 +32,35 @@ const CRATE_OVERFLOW_SCRAP: i32 = 15;
 /// How many things a treasure wave scatters at its start.
 const TREASURE_CRATES: usize = 2;
 const TREASURE_HEARTS: usize = 1;
+/// Longest a slag creature keeps burning after a fire weapon sets it alight.
+const BURN_TIME: f32 = 2.4;
+/// Longest a chill slows a slag creature down.
+const CHILL_TIME: f32 = 1.8;
+/// A chilled slag creature moves at this fraction of its speed.
+const CHILL_SPEED: f32 = 0.58;
+/// The Furnace Heart only yields a little of that slow.
+const CHILL_BOSS_SPEED: f32 = 0.84;
+/// Burn damage per second while a slag creature stands in a lava pool.
+const LAVA_BURN: f32 = 9.0;
+/// How long the vent and hurt animation poses are shown.
+const VENT_ANIM_TIME: f32 = 0.30;
+const HURT_ANIM_TIME: f32 = 0.26;
+/// How long a creature holds its attack (lunge) pose.
+const LUNGE_TIME: f32 = 0.22;
+/// How long the emerge pose shows after a creature spawns.
+pub const EMERGE_TIME: f32 = 0.34;
+
+/// The burn a fire weapon applies, as a share of the hit's damage per second.
+fn burn_power(weapon: WeaponId, damage: f32) -> f32 {
+    match weapon {
+        WeaponId::Torch => damage * 0.42,
+        WeaponId::Flamer => damage * 0.34,
+        WeaponId::Molotov => damage * 0.30,
+        WeaponId::Beacon => damage * 0.22,
+        WeaponId::SteamCannon => damage * 0.20,
+        _ => 0.0,
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RunState {
@@ -44,14 +73,16 @@ pub enum RunState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Shoot { x: f32, y: f32, weapon: WeaponId },
-    Slam { x: f32, y: f32, radius: f32 },
-    Swing { x: f32, y: f32, angle: f32, half: f32, range: f32 },
-    Blast { x: f32, y: f32, radius: f32 },
+    Slam { x: f32, y: f32, radius: f32, weapon: WeaponId },
+    Swing { x: f32, y: f32, angle: f32, half: f32, range: f32, weapon: WeaponId },
+    Blast { x: f32, y: f32, radius: f32, weapon: Option<WeaponId> },
     Arc { x0: f32, y0: f32, x1: f32, y1: f32 },
     ArcCrit { x0: f32, y0: f32, x1: f32, y1: f32 },
-    Pulse { x: f32, y: f32, radius: f32 },
-    Beam { x0: f32, y0: f32, x1: f32, y1: f32, width: f32 },
-    Flame { x: f32, y: f32, angle: f32, half: f32, range: f32 },
+    Pulse { x: f32, y: f32, radius: f32, weapon: WeaponId },
+    Beam { x0: f32, y0: f32, x1: f32, y1: f32, width: f32, weapon: WeaponId },
+    Flame { x: f32, y: f32, angle: f32, half: f32, range: f32, weapon: WeaponId },
+    /// What a projectile leaves where it lands, per weapon.
+    Impact { x: f32, y: f32, weapon: WeaponId },
     Hit { x: f32, y: f32, crit: bool, killed: bool },
     Leech { x: f32, y: f32 },
     Dodged { x: f32, y: f32 },
@@ -111,6 +142,9 @@ pub struct Player {
     pub weapons: Vec<WeaponInst>,
     pub heat: Heat,
     pub hurt_cd: f32,
+    /// Short timers that pick the vent and hurt animation frames.
+    pub vent_anim: f32,
+    pub hurt_anim: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -135,6 +169,15 @@ pub struct Enemy {
     pub phase: u8,
     pub dead: bool,
     pub elite: bool,
+    /// Seconds since it spawned (drives the emerge pose).
+    pub age: f32,
+    /// Brief countdown after an attack (drives the lunge pose).
+    pub lunge: f32,
+    /// Seconds of burn left, and the damage per second it deals.
+    pub burn: f32,
+    pub burn_power: f32,
+    /// Seconds of chill (slow) left.
+    pub chill: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -309,6 +352,8 @@ impl Run {
                 weapons: carry.weapons,
                 heat: Heat::default(),
                 hurt_cd: 0.0,
+                vent_anim: 0.0,
+                hurt_anim: 0.0,
             },
             enemies: Vec::new(),
             bullets: Vec::new(),
@@ -456,6 +501,8 @@ impl Run {
                 self.events.push(Event::JamCleared);
             }
             self.player.hurt_cd = (self.player.hurt_cd - DT).max(0.0);
+            self.player.vent_anim = (self.player.vent_anim - DT).max(0.0);
+            self.player.hurt_anim = (self.player.hurt_anim - DT).max(0.0);
             self.orbit += DT * SAWS_SPIN;
 
             self.move_player(input);
@@ -464,6 +511,7 @@ impl Run {
             self.player.hp = (self.player.hp + regen).min(self.player.max_hp);
 
             self.spawn();
+            self.tick_statuses();
             self.move_enemies();
             self.separate();
             if input.vent {
@@ -509,21 +557,90 @@ impl Run {
             .filter(|h| h.kind == HazardKind::Conveyor)
             .copied()
             .collect();
-        if !belts.is_empty() {
-            for enemy in &mut self.enemies {
-                if enemy.dead {
-                    continue;
-                }
-                for belt in &belts {
-                    if hazards::covers(belt, enemy.x, enemy.y, enemy.radius) {
-                        enemy.x = (enemy.x + belt.dir.0 * 60.0 * DT)
-                            .clamp(enemy.radius, ARENA_W - enemy.radius);
-                        enemy.y = (enemy.y + belt.dir.1 * 60.0 * DT)
-                            .clamp(enemy.radius, ARENA_H - enemy.radius);
-                    }
+        let lava: Vec<Hazard> = self.hazards.iter()
+            .filter(|h| h.kind == HazardKind::Lava)
+            .copied()
+            .collect();
+        let coolant: Vec<Hazard> = self.hazards.iter()
+            .filter(|h| h.kind == HazardKind::Coolant)
+            .copied()
+            .collect();
+        let mut ignite = Vec::new();
+        let mut chill = Vec::new();
+        for (index, enemy) in self.enemies.iter_mut().enumerate() {
+            if enemy.dead {
+                continue;
+            }
+            for belt in &belts {
+                if hazards::covers(belt, enemy.x, enemy.y, enemy.radius) {
+                    enemy.x = (enemy.x + belt.dir.0 * 60.0 * DT)
+                        .clamp(enemy.radius, ARENA_W - enemy.radius);
+                    enemy.y = (enemy.y + belt.dir.1 * 60.0 * DT)
+                        .clamp(enemy.radius, ARENA_H - enemy.radius);
                 }
             }
+            if lava.iter().any(|h| hazards::covers(h, enemy.x, enemy.y, enemy.radius)) {
+                ignite.push(index);
+            }
+            if coolant.iter().any(|h| hazards::covers(h, enemy.x, enemy.y, enemy.radius)) {
+                chill.push(index);
+            }
         }
+        // Lava scolds the slag that walks over it; coolant chills them.
+        for index in ignite {
+            self.ignite(index, LAVA_BURN);
+        }
+        for index in chill {
+            self.chill_enemy(index, 0.5);
+        }
+    }
+
+    /// Burns tick down and deal their damage per second, with no knockback
+    /// and no hit flash; a slag creature cooked by the burn simply dies.
+    fn tick_statuses(&mut self) {
+        let burn_mult = 1.0 + self.effect().burn.max(0.0);
+        let mut fatal = std::mem::take(&mut self.scratch);
+        fatal.clear();
+        for (index, enemy) in self.enemies.iter_mut().enumerate() {
+            if enemy.dead || enemy.burn <= 0.0 {
+                continue;
+            }
+            enemy.burn = (enemy.burn - DT).max(0.0);
+            if enemy.burn <= 0.0 {
+                enemy.burn_power = 0.0;
+            }
+            enemy.hp -= enemy.burn_power * burn_mult * DT;
+            if enemy.hp <= 0.0 && !fatal.contains(&index) {
+                fatal.push(index);
+            }
+        }
+        for &index in fatal.iter() {
+            if !self.enemies[index].dead {
+                self.kill_enemy(index);
+            }
+        }
+        fatal.clear();
+        self.scratch = fatal;
+    }
+
+    /// Sets a slag creature alight: refreshes the timer and keeps the
+    /// strongest burn it was hit with.
+    fn ignite(&mut self, index: usize, power: f32) {
+        let enemy = &mut self.enemies[index];
+        if enemy.dead || power <= 0.0 {
+            return;
+        }
+        enemy.burn = BURN_TIME.max(enemy.burn);
+        enemy.burn_power = enemy.burn_power.max(power);
+    }
+
+    /// Chills a slag creature so it crawls for a moment.
+    fn chill_enemy(&mut self, index: usize, time: f32) {
+        let enemy = &mut self.enemies[index];
+        if enemy.dead {
+            return;
+        }
+        enemy.chill = time.max(enemy.chill);
     }
 
     fn move_player(&mut self, input: WaveInput) {
@@ -614,19 +731,28 @@ impl Run {
             phase: 0,
             dead: false,
             elite,
+            age: 0.0,
+            lunge: 0.0,
+            burn: 0.0,
+            burn_power: 0.0,
+            chill: 0.0,
         });
         id
     }
 
     fn move_enemies(&mut self) {
         let (px, py) = (self.player.x, self.player.y);
+        let chill_boost = 1.0 + self.effect().chill.max(0.0);
         for enemy in &mut self.enemies {
             if enemy.dead {
                 continue;
             }
+            enemy.age += DT;
             enemy.touch_cd = (enemy.touch_cd - DT).max(0.0);
             enemy.saw_cd = (enemy.saw_cd - DT).max(0.0);
             enemy.flash = (enemy.flash - DT).max(0.0);
+            enemy.lunge = (enemy.lunge - DT).max(0.0);
+            enemy.chill = (enemy.chill - DT).max(0.0);
             enemy.shoot_cd -= DT;
             enemy.heal_cd -= DT;
             enemy.dash_cd -= DT;
@@ -638,6 +764,10 @@ impl Run {
             let (ux, uy) = (dx / distance, dy / distance);
             let (mut mx, mut my) = (ux, uy);
             let mut speed = enemy.speed;
+            if enemy.chill > 0.0 {
+                let base = if enemy.kind == EnemyKind::Boss { CHILL_BOSS_SPEED } else { CHILL_SPEED };
+                speed *= (1.0 - (1.0 - base) * chill_boost).clamp(0.2, 1.0);
+            }
             match enemy.kind {
                 EnemyKind::Molten => {
                     if distance < 170.0 {
@@ -671,6 +801,7 @@ impl Run {
                     if self.enemies[index].shoot_cd <= 0.0 && distance < 520.0 {
                         let damage = self.enemies[index].touch * 0.8;
                         self.enemies[index].shoot_cd = 2.4;
+                        self.enemies[index].lunge = LUNGE_TIME;
                         self.enemy_bullets.push(EnemyBullet {
                             x,
                             y,
@@ -757,6 +888,7 @@ impl Run {
         if phase >= 1 && self.enemies[index].dash_cd <= 0.0 && distance > 120.0 {
             self.enemies[index].dash_cd = if phase == 1 { 7.0 } else { 5.0 };
             self.enemies[index].dash = 0.7;
+            self.enemies[index].lunge = LUNGE_TIME;
         }
     }
 
@@ -807,6 +939,7 @@ impl Run {
         }
         let power = self.vent_mult();
         let released = self.player.heat.vent(power);
+        self.player.vent_anim = VENT_ANIM_TIME;
         if self.character == Character::Welder {
             self.player.heat.overdrive *= 2.0;
         }
@@ -835,6 +968,8 @@ impl Run {
             let distance = dx.hypot(dy).max(1.0);
             let crit = self.rng.chance(self.crit_chance());
             self.hit_enemy(index, damage, crit, dx / distance * 34.0, dy / distance * 34.0);
+            // The blast of steam also leaves the survivors shivering.
+            self.chill_enemy(index, CHILL_TIME * 0.75);
         }
         scratch.clear();
         self.scratch = scratch;
@@ -917,6 +1052,7 @@ impl Run {
                     x: px,
                     y: py,
                     radius,
+                    weapon: id,
                 });
                 for index in targets.iter().copied() {
                     let dx = self.enemies[index].x - px;
@@ -993,9 +1129,11 @@ impl Run {
                     x1: ox + ux * length,
                     y1: oy + uy * length,
                     width: 14.0,
+                    weapon: id,
                 });
                 for index in targets.iter().copied() {
                     let crit = self.rng.chance(crit_chance);
+                    self.ignite(index, burn_power(id, damage));
                     self.hit_enemy(index, damage, crit, ux * 2.0, uy * 2.0);
                 }
                 targets.clear();
@@ -1052,9 +1190,11 @@ impl Run {
                     angle,
                     half,
                     range,
+                    weapon: id,
                 });
                 for index in targets.iter().copied() {
                     let crit = self.rng.chance(crit_chance);
+                    self.ignite(index, burn_power(id, damage));
                     self.hit_enemy(index, damage, crit, ux * 3.0, uy * 3.0);
                 }
                 targets.clear();
@@ -1091,6 +1231,7 @@ impl Run {
                         x1: ox + ux * length,
                         y1: oy + uy * length,
                         width: 18.0,
+                        weapon: id,
                     });
                     for index in hits.iter().copied() {
                         let crit = self.rng.chance(crit_chance);
@@ -1149,6 +1290,7 @@ impl Run {
                     angle,
                     half,
                     range,
+                    weapon: id,
                 });
                 for index in targets.iter().copied() {
                     let dx = self.enemies[index].x - px;
@@ -1246,6 +1388,7 @@ impl Run {
                     x: px,
                     y: py,
                     radius,
+                    weapon: id,
                 });
                 for index in targets.iter().copied() {
                     let dx = self.enemies[index].x - px;
@@ -1399,12 +1542,14 @@ impl Run {
                     angle,
                     half,
                     range,
+                    weapon: id,
                 });
                 for index in targets.iter().copied() {
                     let dx = self.enemies[index].x - ox;
                     let dy = self.enemies[index].y - oy;
                     let distance = dx.hypot(dy).max(1.0);
                     let crit = self.rng.chance(crit_chance);
+                    self.ignite(index, burn_power(id, damage));
                     self.hit_enemy(index, damage, crit, dx / distance * 30.0, dy / distance * 30.0);
                 }
                 targets.clear();
@@ -1574,7 +1719,7 @@ impl Run {
             self.kill_enemy(index);
             if sapper {
                 let radius = 78.0;
-                self.events.push(Event::Blast { x: sx, y: sy, radius });
+                self.events.push(Event::Blast { x: sx, y: sy, radius, weapon: None });
                 let mut targets = std::mem::take(&mut self.scratch);
                 targets.clear();
                 for (i, enemy) in self.enemies.iter().enumerate() {
@@ -1612,11 +1757,35 @@ impl Run {
     }
 
     fn kill_enemy(&mut self, index: usize) {
-        let (kind, x, y, elite) = {
+        let (kind, x, y, elite, burning) = {
             let enemy = &mut self.enemies[index];
             enemy.dead = true;
-            (enemy.kind, enemy.x, enemy.y, enemy.elite)
+            (enemy.kind, enemy.x, enemy.y, enemy.elite, enemy.burn > 0.0)
         };
+        // Tinder: a slag creature that dies while burning erupts and sets
+        // its neighbours alight, so fire can run through a crowd.
+        if burning && self.effect().kindle > 0.0 {
+            let power = self.enemies[index].burn_power.max(4.0);
+            let radius = 74.0;
+            self.events.push(Event::Blast {
+                x,
+                y,
+                radius,
+                weapon: None,
+            });
+            let mut spread = std::mem::take(&mut self.scratch);
+            spread.clear();
+            for (i, enemy) in self.enemies.iter().enumerate() {
+                if !enemy.dead && (enemy.x - x).hypot(enemy.y - y) < radius + enemy.radius {
+                    spread.push(i);
+                }
+            }
+            for i in spread.iter().copied() {
+                self.ignite(i, power * 0.7);
+            }
+            spread.clear();
+            self.scratch = spread;
+        }
         self.kills += 1;
         self.events.push(Event::EnemyDied { x, y, kind });
         let drops = kind.def().drop as f32 * if elite { 6.0 } else { 1.0 };
@@ -1747,6 +1916,14 @@ impl Run {
                 }
                 self.bullets[n].skip_id = id;
                 self.hit_enemy(index, bullet.damage, bullet.crit, kx, ky);
+                self.events.push(Event::Impact {
+                    x: bullet.x,
+                    y: bullet.y,
+                    weapon: bullet.weapon,
+                });
+                if bullet.weapon == WeaponId::Cryo {
+                    self.chill_enemy(index, CHILL_TIME);
+                }
             }
         }
         self.bullets.retain(|bullet| {
@@ -1768,7 +1945,7 @@ impl Run {
                 continue;
             }
             let (x, y, radius) = (lob.x1, lob.y1, lob.radius);
-            self.events.push(Event::Blast { x, y, radius });
+            self.events.push(Event::Blast { x, y, radius, weapon: Some(lob.weapon) });
             let mut targets = std::mem::take(&mut self.scratch);
             targets.clear();
             for (i, enemy) in self.enemies.iter().enumerate() {
@@ -1782,6 +1959,7 @@ impl Run {
                 let distance = dx.hypot(dy).max(1.0);
                 let crit = self.rng.chance(lob.crit_chance);
                 self.hit_enemy(i, lob.damage, crit, dx / distance * 30.0, dy / distance * 30.0);
+                self.ignite(i, burn_power(lob.weapon, lob.damage));
             }
             targets.clear();
             self.scratch = targets;
@@ -1798,6 +1976,7 @@ impl Run {
             }
             if (enemy.x - px).hypot(enemy.y - py) < enemy.radius + PLAYER_RADIUS {
                 enemy.touch_cd = TOUCH_COOLDOWN;
+                enemy.lunge = LUNGE_TIME;
                 let touch = enemy.touch;
                 self.hurt_player(touch);
             }
@@ -1818,6 +1997,7 @@ impl Run {
         let taken = (damage - self.armor()).max(damage * 0.25);
         self.player.hp -= taken;
         self.player.hurt_cd = HURT_GRACE;
+        self.player.hurt_anim = HURT_ANIM_TIME;
         self.events.push(Event::PlayerHurt(taken));
         if self.player.hp <= 0.0 {
             self.player.hp = 0.0;
@@ -2337,5 +2517,168 @@ mod tests {
                 WeaponId::Tesla, WeaponId::Grinder, WeaponId::Beacon, WeaponId::Rivet]));
         assert_eq!(crate::content::set_counts(&run.player.weapons), [1, 0, 0, 5]);
         assert!(run.bonus.crit > 0.0, "six lab weapons grant the top crit bonus");
+    }
+
+    #[test]
+    fn fire_weapons_ignite_and_burn_ticks_damage() {
+        // Torch sets its target alight; the burn then ticks damage each step.
+        let mut run = Run::new(1, 1, Character::Apprentice,
+            carry_with(Character::Apprentice, vec![WeaponId::Torch]));
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Brute, px + 70.0, py);
+        run.fire_weapons();
+        assert!(run.enemies[0].burn > 0.0, "torch ignites its target");
+        assert!(run.enemies[0].burn_power > 0.0);
+        let before = run.enemies[0].hp;
+        // put the torch out of range so only the burn hurts from here on
+        run.player.weapons.clear();
+        for _ in 0..30 {
+            let events = run.step(WaveInput::default());
+            assert!(!events.iter().any(|e| matches!(e, Event::PlayerHurt(_))));
+            if run.enemies.is_empty() {
+                break;
+            }
+        }
+        match run.enemies.first() {
+            Some(enemy) => assert!(enemy.hp < before, "the burn ticked damage"),
+            None => {} // the brute burned to death, which is even better
+        }
+    }
+
+    #[test]
+    fn cryo_chills_and_a_chilled_slag_moves_slower() {
+        let mut run = Run::new(1, 1, Character::Apprentice,
+            carry_with(Character::Apprentice, vec![WeaponId::Cryo]));
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Brute, px + 140.0, py);
+        for _ in 0..80 {
+            run.fire_weapons();
+            run.update_bullets();
+            if !run.enemies.is_empty() && run.enemies[0].chill > 0.0 {
+                break;
+            }
+        }
+        assert!(run.enemies[0].chill > 0.0, "a cryo bolt chills its target");
+
+        // Measure travel with and without a chill on identical runs.
+        let travel = |chilled: bool| {
+            let mut r = Run::new(1, 1, Character::Apprentice, carry_with(Character::Apprentice, vec![]));
+            let (px, py) = (r.player.x, r.player.y);
+            r.spawn_enemy_at(EnemyKind::Slag, px + 240.0, py);
+            if chilled {
+                r.enemies[0].chill = 5.0;
+            }
+            let x0 = r.enemies[0].x;
+            for _ in 0..20 {
+                r.step(WaveInput::default());
+            }
+            x0 - r.enemies[0].x
+        };
+        let warm = travel(false);
+        let cold = travel(true);
+        assert!(cold < warm * 0.75, "chilled {cold} vs warm {warm}");
+    }
+
+    #[test]
+    fn lava_ignites_and_coolant_chills_slag_on_the_floor() {
+        // Hazards are deterministic from the seed: find a run with a lava pool
+        // and a coolant spill, then park a slag creature on each.
+        let mut checked_lava = false;
+        let mut checked_coolant = false;
+        for seed in 1..80u64 {
+            let hazards = hazards::layout(seed, 3);
+            let lava = hazards.iter().find(|h| h.kind == HazardKind::Lava && h.r > 40.0);
+            let cool = hazards.iter().find(|h| h.kind == HazardKind::Coolant && h.r > 40.0);
+            if lava.is_none() && cool.is_none() {
+                continue;
+            }
+            let mut run = Run::new(seed, 3, Character::Apprentice, carry_with(Character::Apprentice, vec![]));
+            if let Some(lava) = lava {
+                run.enemies.clear();
+                run.spawn_enemy_at(EnemyKind::Brute, lava.x, lava.y);
+                run.step(WaveInput::default());
+                if let Some(enemy) = run.enemies.first() {
+                    assert!(enemy.burn > 0.0, "standing in lava burns");
+                    checked_lava = true;
+                }
+            }
+            if let Some(cool) = cool {
+                run.enemies.clear();
+                run.spawn_enemy_at(EnemyKind::Brute, cool.x, cool.y);
+                run.step(WaveInput::default());
+                if let Some(enemy) = run.enemies.first() {
+                    assert!(enemy.chill > 0.0, "standing in coolant chills");
+                    checked_coolant = true;
+                }
+            }
+            if checked_lava && checked_coolant {
+                break;
+            }
+        }
+        assert!(checked_lava && checked_coolant, "found both hazard kinds");
+    }
+
+    #[test]
+    fn venting_chills_the_survivors_and_tinder_spreads_the_fire() {
+        // A vent blows cold steam over the slag it catches.
+        let mut run = Run::new(1, 1, Character::Apprentice, carry_with(Character::Apprentice, vec![]));
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Brute, px + 60.0, py);
+        run.player.heat.value = 32.0;
+        run.vent();
+        assert!(run.enemies.first().is_some_and(|e| e.chill > 0.0), "the vent chills survivors");
+        assert!(run.player.vent_anim > 0.0, "the vent pose plays");
+
+        // Tinder: a burning slag creature that dies sets its neighbours on fire.
+        let mut tinder = Carry {
+            hp: 40.0,
+            materials: 0,
+            build: Build::default(),
+            weapons: vec![],
+            items: vec![ItemId::Tinder],
+            danger: 0,
+        };
+        tinder.items.push(ItemId::Tinder);
+        let mut run = Run::new(1, 1, Character::Apprentice, tinder);
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Slag, px + 60.0, py);
+        run.spawn_enemy_at(EnemyKind::Slag, px + 100.0, py);
+        run.enemies[0].burn = 2.0;
+        run.enemies[0].burn_power = 10.0;
+        run.hit_enemy(0, 500.0, false, 0.0, 0.0);
+        assert!(run.enemies[1].burn > 0.0, "the neighbour caught fire from tinder");
+        assert!(run.events.iter().any(|e| matches!(e, Event::Blast { .. })), "the burning death erupted");
+    }
+
+    #[test]
+    fn ember_sack_and_frost_coil_amplify_burn_and_chill() {
+        let mut carry = carry_with(Character::Apprentice, vec![]);
+        carry.items = vec![ItemId::EmberSack, ItemId::FrostCoil];
+        let mut run = Run::new(1, 1, Character::Apprentice, carry);
+        let (px, py) = (run.player.x, run.player.y);
+        run.spawn_enemy_at(EnemyKind::Brute, px + 300.0, py);
+        run.enemies[0].burn = 2.0;
+        run.enemies[0].burn_power = 10.0;
+        let before = run.enemies[0].hp;
+        run.tick_statuses();
+        let burned = before - run.enemies[0].hp;
+        assert!((burned - 10.0 * 1.55 * DT).abs() < 0.01, "ember sack boosts burn: {burned}");
+
+        let travel = |items: Vec<ItemId>| {
+            let mut carry = carry_with(Character::Apprentice, vec![]);
+            carry.items = items;
+            let mut r = Run::new(1, 1, Character::Apprentice, carry);
+            let (px, py) = (r.player.x, r.player.y);
+            r.spawn_enemy_at(EnemyKind::Slag, px + 240.0, py);
+            r.enemies[0].chill = 5.0;
+            let x0 = r.enemies[0].x;
+            for _ in 0..20 {
+                r.step(WaveInput::default());
+            }
+            x0 - r.enemies[0].x
+        };
+        let plain = travel(vec![]);
+        let coiled = travel(vec![ItemId::FrostCoil]);
+        assert!(coiled < plain * 0.85, "frost coil slows more: {coiled} vs {plain}");
     }
 }

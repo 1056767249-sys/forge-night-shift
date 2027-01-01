@@ -16,7 +16,7 @@ use forge_core::heat::{HEAT_MAX, VENT_MIN};
 use forge_core::items::{self as item_rules, ItemGlyph};
 use forge_core::ring;
 use forge_core::shop::{repair_cost, BuyOutcome, OfferKind};
-use forge_core::sim::{Enemy, Pickup, PickupKind, Run};
+use forge_core::sim::{Enemy, Pickup, PickupKind, Run, EMERGE_TIME};
 use forge_core::waves::WaveKind;
 use forge_core::text::{tr, Key, Lang};
 use raylib_sys::{self as ffi, Camera2D, Color};
@@ -109,22 +109,7 @@ fn world(game: &Game, fx: &Fx, view: View) {
     weapon_ring(run);
     lobs(run);
     for bullet in &run.bullets {
-        let speed = bullet.vx.hypot(bullet.vy).max(1.0);
-        let color = match (bullet.crit, bullet.weapon) {
-            (true, _) => rgb(0xFFFFFF),
-            (_, WeaponId::Harpoon) => rgb(0xFF9A6B),
-            (_, WeaponId::Nailgun) => rgb(0xFFE08A),
-            _ => rgb(GOLD),
-        };
-        gfx::line(
-            bullet.x - bullet.vx / speed * 20.0,
-            bullet.y - bullet.vy / speed * 20.0,
-            bullet.x,
-            bullet.y,
-            bullet.radius * 1.7,
-            gfx::fade(color, 0.55),
-        );
-        gfx::circle(bullet.x, bullet.y, bullet.radius * 1.0, color);
+        bullet_shape(bullet, fx.time);
     }
     for bullet in &run.enemy_bullets {
         gfx::circle(bullet.x, bullet.y, bullet.radius + 3.2, rgb(0x4A0F1E));
@@ -544,7 +529,18 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
     }
     let (_, hot) = enemy_colors(enemy.kind);
     let (x, r) = (enemy.x, enemy.radius);
-    let motion = enemy_motion(enemy, time);
+    let mut motion = enemy_motion(enemy, time);
+    // Newly spawned slag pop up out of the floor, and a creature that just
+    // attacked holds its lunge pose for a beat.
+    let emerge = (enemy.age / EMERGE_TIME).clamp(0.0, 1.0);
+    let pop = 1.0 - (1.0 - emerge) * (1.0 - emerge);
+    if emerge < 1.0 {
+        motion.frame = 6;
+        motion.squash = 0.55 + 0.45 * pop + 0.10 * (emerge * PI).sin();
+        motion.bob += (1.0 - pop) * r * 0.55;
+    } else if enemy.lunge > 0.0 {
+        motion.frame = 7;
+    }
     let y = enemy.y + motion.bob;
     // Spark, molten slag and the two glowing creatures carry a small light.
     match enemy.kind {
@@ -562,8 +558,17 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
         }
         _ => {}
     }
+    // Status effects: burning slag glow ember-orange, chilled slag frost-blue.
+    if enemy.burn > 0.0 {
+        let flicker = 0.6 + 0.4 * (time * 13.0 + enemy.id as f32 * 1.7).sin();
+        gfx::light(x, y - r * 0.2, r * perf::pick(2.0, 1.6), gfx::fade(rgb(0xFF7A2A), 0.24 * flicker));
+    }
+    if enemy.chill > 0.0 {
+        let flicker = 0.7 + 0.3 * (time * 9.0 + enemy.id as f32).sin();
+        gfx::light(x, y, r * perf::pick(2.1, 1.7), gfx::fade(rgb(0x8FE0FA), 0.26 * flicker));
+    }
     // A sprite is a little larger than the collision circle so the art reads.
-    let d = r * 3.0;
+    let d = r * 3.0 * (0.74 + 0.26 * pop);
     if enemy.elite {
         let pulse = 0.5 + 0.5 * (time * 5.0 + enemy.id as f32).sin();
         // Outside the sprite's own footprint (diameter 3r) so the gold hoop reads as a whole ring.
@@ -589,6 +594,86 @@ fn enemy_shape(enemy: &Enemy, time: f32) {
         gfx::rgb(0xFFFFFF),
         enemy.flash,
     );
+    // Embers rise off burning slag; pale ice shards orbit a chilled one.
+    if enemy.burn > 0.0 {
+        for k in 0..perf::pick(3u32, 2u32) {
+            let seed = enemy.id as f32 * 1.9 + k as f32 * 3.3;
+            let rise = (time * 2.6 + seed).fract();
+            let ex = x + (seed * 1.7 + k as f32 * 5.0).sin() * r * 0.7;
+            let ey = y - r * 0.5 - rise * r * 1.5;
+            gfx::circle(ex, ey, 2.8 * (1.0 - rise * 0.6), gfx::fade(rgb(0xFFC24A), 0.85 * (1.0 - rise)));
+            gfx::circle(ex, ey, 1.3 * (1.0 - rise * 0.6), gfx::fade(rgb(0xFFF3B0), 0.9 * (1.0 - rise)));
+        }
+    }
+    if enemy.chill > 0.0 {
+        for k in 0..2 {
+            let a = time * 1.8 + k as f32 * PI + enemy.id as f32;
+            let sx = x + a.cos() * r * 1.25;
+            let sy = y + a.sin() * r * 0.8 - r * 0.1;
+            gfx::poly(sx, sy, 4, 3.4, a.to_degrees() * 2.0, gfx::fade(rgb(0xDFF6FF), 0.9));
+            gfx::circle(sx, sy, 1.3, rgb(0xFFFFFF));
+        }
+    }
+}
+
+/// Each projectile carries its own look: a steel bolt with a warm tail, an
+/// ice splinter trailing frost, a thin hot nail, a crackling tesla orb or a
+/// long harpoon with a rope trail.
+fn bullet_shape(bullet: &forge_core::sim::Bullet, time: f32) {
+    let speed = bullet.vx.hypot(bullet.vy).max(1.0);
+    let (ux, uy) = (bullet.vx / speed, bullet.vy / speed);
+    let (nx, ny) = (-uy, ux);
+    let (x, y) = (bullet.x, bullet.y);
+    let hot = if bullet.crit { rgb(0xFFFFFF) } else { rgb(0xFFE08A) };
+    match bullet.weapon {
+        WeaponId::Rivet => {
+            gfx::line(x - ux * 20.0, y - uy * 20.0, x, y, 3.4, gfx::fade(rgb(0xFFB35C), 0.5));
+            gfx::line(x - ux * 10.0, y - uy * 10.0, x, y, 2.2, gfx::fade(rgb(0xFFE08A), 0.8));
+            gfx::circle(x, y, 3.6, if bullet.crit { rgb(0xFFFFFF) } else { rgb(0xE8F1F8) });
+            gfx::circle(x - ux * 1.2, y - uy * 1.2, 1.9, hot);
+        }
+        WeaponId::Cryo => {
+            gfx::line(x - ux * 26.0, y - uy * 26.0, x, y, 4.2, gfx::fade(rgb(0x8FE0FA), 0.32));
+            gfx::line(x - ux * 13.0, y - uy * 13.0, x, y, 2.0, gfx::fade(rgb(0xE8FAFF), 0.8));
+            let spin = (ux.atan2(uy)).to_degrees();
+            gfx::poly(x, y, 4, 6.2, spin, if bullet.crit { rgb(0xFFFFFF) } else { rgb(0xBFF1FF) });
+            gfx::poly(x, y, 4, 3.0, spin, rgb(0xFFFFFF));
+            gfx::circle(x - nx * 3.2, y - ny * 3.2, 1.4, gfx::fade(rgb(0xFFFFFF), 0.85));
+        }
+        WeaponId::Nailgun => {
+            gfx::line(x - ux * 16.0, y - uy * 16.0, x, y, 2.2, gfx::fade(rgb(0xFFD166), 0.6));
+            gfx::circle(x, y, 2.8, hot);
+            gfx::line(x, y, x + ux * 5.0, y + uy * 5.0, 1.4, rgb(0xFFFFFF));
+        }
+        WeaponId::Tesla => {
+            gfx::circle(x, y, 7.0, gfx::fade(rgb(0x5FD6EC), 0.32));
+            gfx::circle(x, y, 4.2, rgb(0x9BE7FF));
+            gfx::circle(x, y, 2.2, rgb(0xFFFFFF));
+            for k in 0..2 {
+                let a = time * 43.0 + k as f32 * 1.7 + bullet.x * 0.1;
+                let (jx, jy) = (nx * a.sin() * 4.8, ny * a.sin() * 4.8);
+                gfx::line(
+                    x - ux * 4.0 + jx,
+                    y - uy * 4.0 + jy,
+                    x + ux * 4.0 - jx,
+                    y + uy * 4.0 - jy,
+                    1.2,
+                    gfx::fade(rgb(0xE8FAFF), 0.85),
+                );
+            }
+        }
+        WeaponId::Harpoon => {
+            gfx::line(x - ux * 34.0, y - uy * 34.0, x - ux * 8.0, y - uy * 8.0, 2.4, gfx::fade(rgb(0xC9A46A), 0.55));
+            gfx::line(x - ux * 16.0, y - uy * 16.0, x + ux * 2.0, y + uy * 2.0, 4.0, rgb(0xC9D6E2));
+            gfx::line(x - ux * 16.0, y - uy * 16.0, x + ux * 2.0, y + uy * 2.0, 1.6, rgb(0xFFFFFF));
+            gfx::poly(x + ux * 3.0, y + uy * 3.0, 3, 6.0, ux.atan2(uy).to_degrees(), rgb(0xFFE9C6));
+            gfx::circle(x + ux * 5.0, y + uy * 5.0, 1.6, rgb(0xFFFFFF));
+        }
+        _ => {
+            gfx::line(x - ux * 20.0, y - uy * 20.0, x, y, 3.4, gfx::fade(rgb(GOLD), 0.55));
+            gfx::circle(x, y, bullet.radius, hot);
+        }
+    }
 }
 
 fn boss_shape(enemy: &Enemy, time: f32) {
@@ -604,7 +689,9 @@ fn boss_shape(enemy: &Enemy, time: f32) {
     let jy = (time * 33.0 + 1.3).sin() * quake * 0.6;
     let bob = (time * beat * 0.5).sin() * r * 0.03;
     let tilt = (time * 1.7).sin() * 1.4 + (time * 29.0).sin() * quake * 1.3;
-    let squash = 1.0 + 0.045 * (time * beat).sin();
+    let emerge = (enemy.age / EMERGE_TIME).clamp(0.0, 1.0);
+    let pop = 1.0 - (1.0 - emerge) * (1.0 - emerge);
+    let squash = (1.0 + 0.045 * (time * beat).sin()) * (0.7 + 0.3 * pop);
     let y = enemy.y + bob + jy;
     gfx::light(x + jx, y, r * perf::pick(2.6, 2.2), gfx::fade(hot, 0.18 + 0.2 * pulse));
     // The furnace-heart keeps a pulsing core halo over its pixel face.
@@ -620,7 +707,7 @@ fn boss_shape(enemy: &Enemy, time: f32) {
         gfx::light(ex, ey, 5.0 + 3.0 * life, gfx::fade(rgb(0xFFB35C), 0.6 * life));
     }
     let frame = [0, 1, 2, 3, 4, 5, 6, 7][((time * (5.0 + rage * 1.5)) as i32).rem_euclid(8) as usize];
-    let d = r * 2.8;
+    let d = r * 2.8 * (0.7 + 0.3 * pop);
     sprites::draw_anim_ex(
         sprites::enemy(forge_core::EnemyKind::Boss),
         frame,
@@ -647,9 +734,16 @@ fn player_shape(run: &Run, time: f32) {
     } else {
         gfx::mix(rgb(0xFFB35C), rgb(0xFF4A2A), heat)
     };
-    // Robot animation: idle breathing with a blink, a waddling walk,
-    // excited hops while overdriven and a dizzy shiver when the furnace jams.
-    let (frame, bob, tilt, squash) = if dazed {
+    // Robot animation: a wince right after a hit, a stretched burst while the
+    // steam vents, idle breathing with a blink, a waddling walk, excited hops
+    // while overdriven and a dizzy shiver when the furnace jams.
+    let (frame, bob, tilt, squash) = if player.hurt_anim > 0.0 {
+        let k = (player.hurt_anim / 0.26).clamp(0.0, 1.0);
+        (7, 0.8 * k, -player.facing.0 * 7.0 * k, 0.955 + 0.045 * (1.0 - k))
+    } else if player.vent_anim > 0.0 {
+        let k = (player.vent_anim / 0.30).clamp(0.0, 1.0);
+        (6, -k * 1.6, 0.0, 1.0 + 0.08 * k)
+    } else if dazed {
         (4, 0.6, (time * 31.0).sin() * 3.2, 0.965 + 0.01 * (time * 18.0).sin())
     } else if overdriven {
         let hop = (time * 12.0).sin();
@@ -677,7 +771,7 @@ fn player_shape(run: &Run, time: f32) {
         )
     };
     // Ground shadow keeps the sprite planted in the foundry; it tightens as it hops.
-    let body = PLAYER_RADIUS * 3.2;
+    let body = PLAYER_RADIUS * 3.55;
     let shadow = body * 0.43 * (1.0 + bob * 0.03);
     gfx::ellipse(x, y + PLAYER_RADIUS * 1.28, shadow, PLAYER_RADIUS * 0.42, gfx::fade(rgb(0x000000), 0.35));
     if overdriven {
@@ -757,7 +851,14 @@ fn lobs(run: &Run) {
         let y = lob.y0 + (lob.y1 - lob.y0) * p;
         let distance = (lob.x1 - lob.x0).hypot(lob.y1 - lob.y0);
         let lift = (p * PI).sin() * (34.0 + distance * 0.2);
-        let hot = if lob.weapon == WeaponId::Molotov { rgb(0xFF7A2F) } else { rgb(0xFFD166) };
+        // Landing marker takes the weapon's own colour: fire for the flask,
+        // cyan for the beacon, pale steel for the anvil.
+        let hot = match lob.weapon {
+            WeaponId::Molotov => rgb(0xFF7A2F),
+            WeaponId::Beacon => rgb(0x5FD6EC),
+            WeaponId::Anvil => rgb(0xE8D8C0),
+            _ => rgb(0xFFD166),
+        };
         gfx::ring(
             lob.x1,
             lob.y1,
@@ -767,6 +868,23 @@ fn lobs(run: &Run) {
             360.0,
             gfx::fade(hot, 0.14 + 0.34 * p),
         );
+        if lob.weapon == WeaponId::Anvil {
+            // the anvil shows a second inner ring: it hits the whole circle
+            gfx::ring(
+                lob.x1,
+                lob.y1,
+                lob.radius * 0.55 * (1.0 - 0.22 * p),
+                lob.radius * 0.55,
+                0.0,
+                360.0,
+                gfx::fade(hot, 0.10 + 0.2 * p),
+            );
+        } else if lob.weapon == WeaponId::Beacon {
+            // beacon pulses a crosshair tick as it falls
+            let tick = 8.0 + 6.0 * p;
+            gfx::line(lob.x1 - tick, lob.y1, lob.x1 + tick, lob.y1, 1.6, gfx::fade(hot, 0.5 + 0.4 * p));
+            gfx::line(lob.x1, lob.y1 - tick, lob.x1, lob.y1 + tick, 1.6, gfx::fade(hot, 0.5 + 0.4 * p));
+        }
         gfx::ellipse(x, y, 10.0 - 3.2 * p, 4.0, gfx::fade(rgb(0x000000), 0.35));
         sprites::draw_rot(
             weapon_art::sprite(lob.weapon),

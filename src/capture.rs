@@ -262,6 +262,61 @@ pub fn setup(scene: &str, lang: Lang) -> (Game, Fx, u32) {
             game.run = Some(run);
             (game, fx, 4)
         }
+        "lab" => {
+            // The lab set at work: pulse rifle, cryo lance, tesla coil, grinder
+            // and beacon with a torch alongside, against a crowd that is
+            // visibly burning and chilled at once.
+            let mut build = Build::default();
+            for stat in [
+                Stat::Damage,
+                Stat::AttackSpeed,
+                Stat::Crit,
+                Stat::Armor,
+                Stat::MaxHp,
+                Stat::Cooling,
+            ] {
+                build.add(stat, 8);
+            }
+            let carry = Carry {
+                hp: build.max_hp(Character::Sparky.def().hp),
+                materials: 90,
+                build,
+                weapons: [
+                    WeaponId::Pulse,
+                    WeaponId::Cryo,
+                    WeaponId::Tesla,
+                    WeaponId::Grinder,
+                    WeaponId::Beacon,
+                    WeaponId::Torch,
+                ]
+                .into_iter()
+                .map(|id| WeaponInst::new(id, 3))
+                .collect(),
+                items: vec![ItemId::EmberSack, ItemId::FrostCoil],
+                danger: 0,
+            };
+            let mut run = Run::new(24_680, 9, Character::Sparky, carry);
+            for _ in 0..60 * 34 {
+                let input = wave_input(&run, 34.0);
+                let events = run.step(input);
+                feed(&mut fx, &events, (run.player.x, run.player.y));
+                fx.update(DT);
+                if run.state != forge_core::RunState::Running {
+                    break;
+                }
+                let burning = run.enemies.iter().any(|e| e.burn > 0.0);
+                let chilled = run.enemies.iter().any(|e| e.chill > 0.0);
+                if run.elapsed > 8.0 && burning && chilled && run.enemies.len() >= 4 {
+                    break;
+                }
+            }
+            game.character = Character::Sparky;
+            game.next_wave = run.wave;
+            game.danger = run.danger;
+            game.phase = Phase::Wave;
+            game.run = Some(run);
+            (game, fx, 4)
+        }
         _ => (game, fx, 4),
     }
 }

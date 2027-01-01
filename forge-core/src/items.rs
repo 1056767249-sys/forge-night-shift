@@ -32,9 +32,12 @@ pub enum ItemId {
     Sack,
     Funnel,
     Brace,
+    EmberSack,
+    FrostCoil,
+    Tinder,
 }
 
-pub const ITEMS: [ItemId; 25] = [
+pub const ITEMS: [ItemId; 28] = [
     ItemId::Coil,
     ItemId::Apron,
     ItemId::Boots,
@@ -60,6 +63,9 @@ pub const ITEMS: [ItemId; 25] = [
     ItemId::Sack,
     ItemId::Funnel,
     ItemId::Brace,
+    ItemId::EmberSack,
+    ItemId::FrostCoil,
+    ItemId::Tinder,
 ];
 
 /// The shape the HUD and the shelf draw for an item.
@@ -103,6 +109,12 @@ pub struct ItemEffect {
     pub vent: f32,
     pub set_bonus: f32,
     pub regen: f32,
+    /// Extra burn damage (additive fraction on top of a weapon's own burn).
+    pub burn: f32,
+    /// Extra slow on chilled slag (additive fraction on top of the base chill).
+    pub chill: f32,
+    /// When above zero, burning slag that dies erupts and ignites its neighbours.
+    pub kindle: f32,
 }
 
 impl ItemEffect {
@@ -126,6 +138,9 @@ impl ItemEffect {
         vent: 0.0,
         set_bonus: 0.0,
         regen: 0.0,
+        burn: 0.0,
+        chill: 0.0,
+        kindle: 0.0,
     };
 }
 
@@ -422,6 +437,39 @@ impl ItemId {
                     ..ItemEffect::NONE
                 },
             },
+            ItemId::EmberSack => ItemDef {
+                name: Key::ItemEmberSack,
+                desc: Key::ItemEmberSackDesc,
+                price: 18,
+                glyph: ItemGlyph::Flask,
+                effect: ItemEffect {
+                    burn: 0.55,
+                    max_hp: -0.08,
+                    ..ItemEffect::NONE
+                },
+            },
+            ItemId::FrostCoil => ItemDef {
+                name: Key::ItemFrostCoil,
+                desc: Key::ItemFrostCoilDesc,
+                price: 18,
+                glyph: ItemGlyph::Fan,
+                effect: ItemEffect {
+                    chill: 0.45,
+                    attack_speed: -0.06,
+                    ..ItemEffect::NONE
+                },
+            },
+            ItemId::Tinder => ItemDef {
+                name: Key::ItemTinder,
+                desc: Key::ItemTinderDesc,
+                price: 20,
+                glyph: ItemGlyph::Bolt,
+                effect: ItemEffect {
+                    kindle: 1.0,
+                    max_hp: -0.06,
+                    ..ItemEffect::NONE
+                },
+            },
         }
     }
 
@@ -452,6 +500,9 @@ impl ItemId {
             ItemId::Sack => "sack",
             ItemId::Funnel => "funnel",
             ItemId::Brace => "brace",
+            ItemId::EmberSack => "embersack",
+            ItemId::FrostCoil => "frostcoil",
+            ItemId::Tinder => "tinder",
         }
     }
 
@@ -484,6 +535,9 @@ pub fn item_totals(items: &[ItemId]) -> ItemEffect {
         total.vent += e.vent;
         total.set_bonus += e.set_bonus;
         total.regen += e.regen;
+        total.burn += e.burn;
+        total.chill += e.chill;
+        total.kindle += e.kindle;
     }
     total
 }
@@ -545,6 +599,7 @@ mod tests {
                 + e.lifesteal.max(0.0) + e.material.max(0.0) + e.pickup_range.max(0.0)
                 + e.vent.max(0.0) + e.cooling.max(0.0) + e.regen.max(0.0) + e.melee.max(0.0)
                 + e.ranged.max(0.0) + e.thrown.max(0.0) + e.set_bonus.max(0.0)
+                + e.burn.max(0.0) + e.chill.max(0.0) + (e.kindle.max(0.0) * 0.05)
                 + e.luck.max(0) as f32 + (-e.heat_gain).max(0.0);
             let bad = e.damage.min(0.0) + e.attack_speed.min(0.0) + e.max_hp.min(0.0)
                 + e.speed.min(0.0) + e.material.min(0.0) + e.armor.min(0.0)

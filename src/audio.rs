@@ -286,7 +286,7 @@ pub fn sfx_for(event: &Event) -> Option<(Sfx, f32)> {
         Event::Denied => (Sfx::Denied, 0.6),
         Event::StatPicked => (Sfx::Confirm, 0.6),
         Event::Unlock(_) => (Sfx::Unlock, 0.7),
-        Event::EnemyShot { .. } => return None,
+        Event::EnemyShot { .. } | Event::Impact { .. } => return None,
     })
 }
 
