@@ -11,6 +11,7 @@ You are a small furnace robot on the night shift. Your weapons fire on their own
 - **Gather scrap** from melted slag. After each wave you pick one free upgrade, then spend scrap in the supply room.
 - **Pick a danger level** on the robot-select screen with left and right: D0 to D3. Each step makes the slag tougher but drops more cores, and every level keeps its own best-wave record.
 - **Daily challenge** from the title screen: one seed shared by everyone playing that day, at a fixed danger, with your own best wave kept for the day. Same floor, same upgrades on every handheld — how far can you get?
+- **Title screen:** the menu (start, continue, daily challenge, permanent unlocks) sits on the left, and a live demo panel on the right plays a small run by itself — a robot with six weapons fighting real slag and hazards, with real vents and effects, restarting on a fresh floor every so often.
 - **Mind the floor.** Later waves lay hazards on the arena: molten pools scald you and set slag walking over them alight, conveyor belts shove robots and slag along, and coolant spills cool your gauge and chill the slag standing in them. Their layout comes from the wave seed, so a saved run reloads the same floor.
 - Clear 19 short, crowded waves, then the Furnace Heart. A run takes about a quarter of an hour. Beat it and you choose: carry on into endless waves — the boss comes back every ten — or retire and bank your cores.
 

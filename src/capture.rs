@@ -5,6 +5,7 @@
 //! writes `<dir>/<name>.png`. The scene's window size is fixed by
 //! [`scene_size`], so a screenshot is exactly what the Store asks for.
 
+use crate::demo;
 use crate::draw;
 use crate::fx::Fx;
 use crate::gfx::{self, rgb, Align, View, H, W};
@@ -43,6 +44,14 @@ pub fn scene_size(scene: &str) -> (i32, i32) {
 pub fn run(dir: &str, scene: &str, lang: Lang) {
     let (game, fx, frames) = setup(scene, lang);
     let film = intro_scene(scene);
+    // The title scene shows the demo panel mid-fight.
+    let demo = if scene == "title" {
+        let mut demo = demo::Demo::new(2027);
+        demo.until_lively(18.0);
+        Some(demo)
+    } else {
+        None
+    };
     let _ = std::fs::create_dir_all(dir);
     eprintln!("forge-night-shift: {scene}: {}", describe(&game));
     let dir = Path::new(dir);
@@ -55,7 +64,7 @@ pub fn run(dir: &str, scene: &str, lang: Lang) {
                 "icon" => icon(View::fit(512.0, 512.0, sw, sh, dpi)),
                 "cover" => cover(&game, &fx, sw, sh, dpi),
                 _ if film.is_some() => intro::draw(&game, film.as_ref().unwrap(), View::fit(W, H, sw, sh, dpi)),
-                _ => draw::frame(&game, &fx, View::fit(W, H, sw, sh, dpi)),
+                _ => draw::frame(&game, &fx, View::fit(W, H, sw, sh, dpi), demo.as_ref()),
             }
             if left == 0 {
                 ffi::rlDrawRenderBatchActive();

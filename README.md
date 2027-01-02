@@ -62,9 +62,11 @@ Original game: its characters, art, sound and levels are the project's own.
   for the boss — all on a compact 1280 × 960 foundry floor drawn through a close
   0.92 px-per-unit camera so the robot, slag and hovering weapons read large on
   the 640 × 480 panel; a short four-panel opening film that slides by before
-  the first wave and can be skipped with any face button; English and
-  Simplified Chinese; synthesized sound effects; and a looping toy-workshop
-  soundtrack that gets faster for the boss.
+  the first wave and can be skipped with any face button; a title screen with
+  the menu on the left and a live self-playing demo on the right (a robot with
+  six weapons fighting real slag, hazards and vents, restarting on a fresh
+  floor every so often); English and Simplified Chinese; synthesized sound
+  effects; and a looping toy-workshop soundtrack that gets faster for the boss.
 - **Not in the first version:** achievements, multiplayer, rumble, touch, and
   third-party art.
 - **Target:** Gizlet OS handhelds only (`aarch64-unknown-linux-gnu`, `lite`),

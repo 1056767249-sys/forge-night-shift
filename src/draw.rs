@@ -1,6 +1,7 @@
 //! Everything on screen: the foundry floor, the robot, the slag, the HUD and
 //! every menu. The rules decide what is true; this file only draws it.
 
+use crate::demo::Demo;
 use crate::fx::{enemy_colors, Fx};
 use crate::gfx::{self, rgb, Align, View, H, W};
 use crate::perf;
@@ -40,7 +41,7 @@ const INK: u32 = 0x1A0E08;
 const WORLD: f32 = 0.92;
 
 /// Draws whatever phase the game is in, in canvas pixels.
-pub fn frame(game: &Game, fx: &Fx, view: View) {
+pub fn frame(game: &Game, fx: &Fx, view: View, demo: Option<&Demo>) {
     gfx::begin(view);
     match game.phase {
         Phase::Wave => {
@@ -51,7 +52,7 @@ pub fn frame(game: &Game, fx: &Fx, view: View) {
                 pause_menu(game);
             }
         }
-        Phase::Title => title(game, fx),
+        Phase::Title => title(game, fx, view, demo),
         Phase::Character => character(game, fx),
         Phase::LevelUp => level_up(game, fx),
         Phase::Shop => shop(game, fx),
@@ -95,6 +96,13 @@ fn world(game: &Game, fx: &Fx, view: View) {
     };
     unsafe { ffi::BeginMode2D(camera) };
     gfx::clear_lights();
+    draw_field(run, fx);
+    unsafe { ffi::EndMode2D() };
+}
+
+/// One run's floor and everything on it, drawn in whatever camera is set up.
+/// Shared by the live wave and the little demo playing beside the title menu.
+fn draw_field(run: &Run, fx: &Fx) {
     floor(fx.time);
     for hazard in &run.hazards {
         hazard_shape(hazard, fx.time);
@@ -127,7 +135,6 @@ fn world(game: &Game, fx: &Fx, view: View) {
         });
     }
     fx.draw_notes();
-    unsafe { ffi::EndMode2D() };
 }
 
 /// Warms the cached textures (floor, backdrop, every creature frame and
@@ -1160,26 +1167,50 @@ fn footer(lang: Lang) {
     footer_key(lang, Key::HintMenu);
 }
 
-fn title(game: &Game, fx: &Fx) {
+fn title(game: &Game, fx: &Fx, view: View, demo: Option<&Demo>) {
     backdrop(fx.time, W, H);
     let lang = game.lang;
-    gfx::text_outlined(tr(lang, Key::GameTitle), W / 2.0, 62.0, 46.0, rgb(FLAME), rgb(INK), 3.0, Align::Center);
-    gfx::text(tr(lang, Key::GameTagline), W / 2.0, 122.0, 16.0, rgb(DIM), Align::Center);
+
+    // ---- Left column: the title, the menu and the records ------------------
+    const LX: f32 = 144.0; // centre of the menu column
+    let title_text = tr(lang, Key::GameTitle);
+    let mut title_size = 34.0;
+    while title_size > 20.0 && gfx::measure(title_text, title_size) > 250.0 {
+        title_size -= 1.0;
+    }
+    gfx::text_outlined(title_text, LX, 44.0, title_size, rgb(FLAME), rgb(INK), 2.5, Align::Center);
+    gfx::text_wrapped(
+        tr(lang, Key::GameTagline),
+        LX - 126.0,
+        92.0,
+        252.0,
+        12.5,
+        16.5,
+        rgb(DIM),
+        Align::Center,
+    );
 
     let items = game.title_items();
     for (index, item) in items.iter().enumerate() {
-        let y = 190.0 + index as f32 * 40.0;
+        let y = 170.0 + index as f32 * 42.0;
         let selected = index == game.cursor.min(items.len().saturating_sub(1));
-        if selected {
-            gfx::rrect(W / 2.0 - 150.0, y - 7.0, 300.0, 36.0, 8.0, rgb(HOT));
-        }
+        gfx::rrect(18.0, y - 7.0, 252.0, 34.0, 8.0, if selected { rgb(HOT) } else { rgb(PANEL) });
+        gfx::rrect_lines(
+            18.0,
+            y - 7.0,
+            252.0,
+            34.0,
+            8.0,
+            1.5,
+            if selected { rgb(GOLD) } else { rgb(LINE) },
+        );
         let label = match item {
             TitleItem::Start => tr(lang, Key::MenuStart),
             TitleItem::Continue => tr(lang, Key::MenuContinue),
             TitleItem::Daily => tr(lang, Key::MenuDaily),
             TitleItem::Unlocks => tr(lang, Key::MenuUnlocks),
         };
-        gfx::text(label, W / 2.0, y, 20.0, if selected { rgb(INK) } else { rgb(TEXT) }, Align::Center);
+        gfx::text(label, LX, y, 18.0, if selected { rgb(INK) } else { rgb(TEXT) }, Align::Center);
     }
 
     let line = format!(
@@ -1189,7 +1220,7 @@ fn title(game: &Game, fx: &Fx) {
         tr(lang, Key::HudBest),
         game.meta.best_wave
     );
-    gfx::text(&line, W / 2.0, 414.0, 15.0, rgb(GOLD), Align::Center);
+    gfx::text(&line, LX, 358.0, 14.0, rgb(GOLD), Align::Center);
     if let Some(_seed) = game.daily_seed() {
         let daily = format!(
             "{} {}   {} {}",
@@ -1198,9 +1229,80 @@ fn title(game: &Game, fx: &Fx) {
             tr(lang, Key::ResultsDailyBest),
             game.daily_best()
         );
-        gfx::text(&daily, W / 2.0, 438.0, 13.0, rgb(STEAM), Align::Center);
+        gfx::text(&daily, LX, 382.0, 11.5, rgb(STEAM), Align::Center);
     }
-    footer(lang);
+    gfx::text(tr(lang, Key::HintMenu), LX, 450.0, 11.0, rgb(DIM), Align::Center);
+
+    // ---- Right panel: the self-playing demo --------------------------------
+    if let Some(demo) = demo {
+        demo_panel(demo, lang, view, 292.0, 22.0, 336.0, 434.0);
+    }
+}
+
+/// The demo panel on the right of the title screen: the little self-playing
+/// run seen through its own clipped, zoomed camera, framed like a foundry
+/// window with a pulsing "live" tag in the corner.
+fn demo_panel(demo: &Demo, lang: Lang, view: View, x0: f32, y0: f32, w: f32, h: f32) {
+    let run = demo.run();
+    let fx = &demo.fx;
+    // bezel behind the picture
+    gfx::rrect(x0 - 5.0, y0 - 5.0, w + 10.0, h + 10.0, 10.0, rgb(PANEL));
+
+    // the camera framing the demo robot inside the panel rectangle
+    const ZOOM: f32 = 0.62;
+    let half_w = w / 2.0 / ZOOM;
+    let half_h = h / 2.0 / ZOOM;
+    let (px, py) = (run.player.x, run.player.y);
+    let camera = Camera2D {
+        offset: gfx::v(
+            view.ox + (x0 + w / 2.0) * view.zoom,
+            view.oy + (y0 + h / 2.0) * view.zoom,
+        ),
+        target: gfx::v(
+            px.clamp(half_w, (ARENA_W - half_w).max(half_w)),
+            py.clamp(half_h, (ARENA_H - half_h).max(half_h)),
+        ),
+        rotation: 0.0,
+        zoom: ZOOM * view.zoom,
+    };
+
+    // clip the world to the panel so it can never spill over the menu
+    let clip_x = (view.ox + x0 * view.zoom).round() as i32;
+    let clip_y = (view.oy + y0 * view.zoom).round() as i32;
+    let clip_w = (w * view.zoom).round() as i32;
+    let clip_h = (h * view.zoom).round() as i32;
+    unsafe {
+        ffi::BeginScissorMode(clip_x, clip_y, clip_w, clip_h);
+        ffi::BeginMode2D(camera);
+    }
+    gfx::clear_lights();
+    draw_field(run, fx);
+    unsafe {
+        ffi::EndMode2D();
+        ffi::EndScissorMode();
+    }
+    // EndMode2D wipes the transform, so step back into canvas pixels before
+    // drawing the bezel and tags on top.
+    gfx::canvas(view);
+
+    // frame drawn on top, so the rounded corners mask the clipped picture
+    gfx::rrect_lines(x0 - 5.0, y0 - 5.0, w + 10.0, h + 10.0, 10.0, 3.0, rgb(HOT));
+
+    // "live" pill in the top-left corner: a pulsing dot and the label
+    let label = tr(lang, Key::MenuDemo);
+    let lw = gfx::measure(label, 12.0);
+    gfx::rrect(x0 + 8.0, y0 + 8.0, lw + 36.0, 22.0, 8.0, gfx::fade(rgb(INK), 0.74));
+    gfx::rrect_lines(x0 + 8.0, y0 + 8.0, lw + 36.0, 22.0, 8.0, 1.0, gfx::fade(rgb(HOT), 0.8));
+    let pulse = 0.5 + 0.5 * (fx.time * 3.4).sin();
+    gfx::circle(x0 + 19.0, y0 + 19.0, 3.4 + 1.2 * pulse, gfx::fade(rgb(FLAME), 0.4 + 0.3 * pulse));
+    gfx::circle(x0 + 19.0, y0 + 19.0, 3.0, rgb(FLAME));
+    gfx::text(label, x0 + 28.0, y0 + 12.5, 12.0, rgb(TEXT), Align::Left);
+
+    // the wave the demo is playing, top-right
+    let wave = format!("{} {}", tr(lang, Key::HudWave), run.wave);
+    let ww = gfx::measure(&wave, 12.0);
+    gfx::rrect(x0 + w - ww - 26.0, y0 + 8.0, ww + 18.0, 22.0, 8.0, gfx::fade(rgb(INK), 0.74));
+    gfx::text(&wave, x0 + w - 16.0, y0 + 12.5, 12.0, rgb(GOLD), Align::Right);
 }
 
 fn character(game: &Game, fx: &Fx) {

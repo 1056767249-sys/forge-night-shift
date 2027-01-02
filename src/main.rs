@@ -15,6 +15,7 @@
 
 mod audio;
 mod capture;
+mod demo;
 mod draw;
 mod font;
 mod fx;
@@ -104,6 +105,8 @@ fn main() {
     game.set_day(today());
     let mut controls = Controls::new();
     let mut fx = Fx::new();
+    // The title screen plays a small self-running demo beside its menu.
+    let mut demo = demo::Demo::new(2027);
     let audio_on = unsafe {
         ffi::InitAudioDevice();
         ffi::IsAudioDeviceReady()
@@ -191,6 +194,9 @@ fn main() {
             audio.play(Sfx::Move, 0.5);
         }
         fx.update(dt);
+        if film.is_none() && game.phase == Phase::Title {
+            demo.update(dt);
+        }
         audio.tick(dt, &game);
         if game.save_dirty {
             write_save(&save_file, &game.save_text());
@@ -205,7 +211,7 @@ fn main() {
         if let Some(play) = film.as_ref() {
             intro::draw(&game, play, view);
         } else {
-            draw::frame(&game, &fx, view);
+            draw::frame(&game, &fx, view, Some(&demo));
         }
         gfx::letterbox(view, gfx::rgb(BACKDROP));
         unsafe { ffi::EndDrawing() };
